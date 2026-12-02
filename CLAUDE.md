@@ -15,6 +15,9 @@
   - GTM Engine: Error Alerts: CEc6gDLm2WD7mgXl [3 Ops, published, error workflow]
   - GTM HubSpot Sync: ehIqpZl7XjfgBrCI [4 CRM, published, every 30 min]
   - HubSpot Upsert Record: I4etZGppBTYQqeJp [4 CRM, published, sub-workflow]
+  - BK Tapline Call: ktnKy7at8KajYij8 [5 Lab, Sprint 19 bake-off sub-workflow, never published]
+  - BK Apify Run: fgl3bRZIvlfqSdRE [5 Lab, Sprint 19 bake-off sub-workflow, never published]
+  - GTM Source Bake-off: hwgNCxvSN356wiVp [5 Lab, Sprint 19 runner, manual only; the user starts every run. In test_workflow, disable or pin Call Tapline / Call Apify / Call Tapline FU first: Execute Sub-workflow nodes are not auto-pinned and would spend credits]
 
 ## Edit protocol (always, in this order)
 1. get_workflow_details on the target workflow right before editing. Never rely on an earlier read; the user edits in the UI too.
