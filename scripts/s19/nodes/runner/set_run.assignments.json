@@ -1,0 +1,68 @@
+[
+  {
+    "id": "r1",
+    "name": "lane",
+    "value": "={{ $json.lane }}",
+    "type": "string"
+  },
+  {
+    "id": "r2",
+    "name": "round",
+    "value": "={{ Number($json.round) || 1 }}",
+    "type": "number"
+  },
+  {
+    "id": "r3",
+    "name": "kind",
+    "value": "={{ $json.kind === \"main\" ? \"main\" : \"pilot\" }}",
+    "type": "string"
+  },
+  {
+    "id": "r4",
+    "name": "arms",
+    "value": "={{ $json.arms || ({ L1: \"tapline_basic,tapline_details,apify_valig,apify_curious\", L2: \"tapline_company,apify_company\", L3: \"tapline_news,tapline_posts,apify_news\", L4: \"tapline_people,apify_people\", L5: \"tapline_profile,apify_profile\" })[$json.lane] }}",
+    "type": "string"
+  },
+  {
+    "id": "r5",
+    "name": "depth",
+    "value": "={{ Number($json.depth) > 0 ? Number($json.depth) : (Number($json.round) === 2 ? 25 : 50) }}",
+    "type": "number"
+  },
+  {
+    "id": "r6",
+    "name": "input_limit",
+    "value": "={{ Number($json.input_limit) > 0 ? Number($json.input_limit) : ({ L1: 10, L2: 60, L3: 30, L4: 25, L5: 100 })[$json.lane] }}",
+    "type": "number"
+  },
+  {
+    "id": "r7",
+    "name": "followup_cap",
+    "value": "={{ Number($json.followup_cap) > 0 ? Number($json.followup_cap) : 1000 }}",
+    "type": "number"
+  },
+  {
+    "id": "r8",
+    "name": "top_k",
+    "value": "={{ Number($json.top_k) > 0 ? Number($json.top_k) : 3 }}",
+    "type": "number"
+  },
+  {
+    "id": "r9",
+    "name": "run_id",
+    "value": "={{ \"bk-\" + $now.toFormat(\"yyyyMMdd\") + \"-\" + $json.lane + \"-r\" + (Number($json.round) || 1) + ($json.kind === \"main\" ? \"\" : \"-pilot\") + ($json.run_suffix ? \"-\" + $json.run_suffix : \"\") }}",
+    "type": "string"
+  },
+  {
+    "id": "r10",
+    "name": "started_day",
+    "value": "={{ $now.toFormat(\"yyyy-MM-dd\") }}",
+    "type": "string"
+  },
+  {
+    "id": "r11",
+    "name": "input_override",
+    "value": "={{ String($json.input_override || \"\").trim() }}",
+    "type": "string"
+  }
+]

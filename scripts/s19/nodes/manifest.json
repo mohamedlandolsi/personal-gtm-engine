@@ -19,9 +19,22 @@
   },
   {
     "workflow": "hwgNCxvSN356wiVp",
+    "node": "Set Run",
+    "param": "assignments.assignments",
+    "file": "runner/set_run.assignments.json",
+    "json": true
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
     "node": "Load Inputs",
     "param": "query",
     "file": "runner/load_inputs.sql"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Load Inputs",
+    "param": "options.queryReplacement",
+    "value": "={{ [ $(\"Set Run\").first().json.lane, $(\"Set Run\").first().json.input_limit, $(\"Set Run\").first().json.kind, $(\"Set Run\").first().json.input_override ] }}"
   },
   {
     "workflow": "hwgNCxvSN356wiVp",
