@@ -205,11 +205,15 @@ if (run.lane === 'L3') {
     if (!url) { skipped++; continue; }
     if (!take(r.arm + '|' + (slug || '?'), 3)) continue;   // 3 articles per company and arm (Apify asks for 3)
     // Brave news only gives a relative age: posted_at is then derived from the run day, flagged date_approx, raw text kept in date_raw.
+    // Brave's published_at looks exact but is back-computed from age_label ("1 week ago"): a relative label makes the date approx.
     const aRaw = pick(a.publishedAt, a.published_at, a.date, a.pubDate, a.page_age, a.age, a.published);
     const dt = dateOf(aRaw);
+    const ageLabel = r.arm === 'tapline_news' ? s(a.age_label) : null;
+    if (ageLabel && dt.d && /\bago\b|^(just now|now|today|yesterday)$/i.test(ageLabel)) { dt.approx = true; }
+    const dRaw = dt.approx ? (ageLabel || aRaw) : null;
     emit(r, { entity_key: 'url:' + url, query_id: slug, company_li: slug, title: pick(a.title, a.headline), posted_at: dt.d, source_url: url,
       fields: { publisher: pick(nameOf(a.publisher), nameOf(a.source), a.meta_url && a.meta_url.hostname, host(url)),
-                description: pick(a.description, a.snippet, a.summary), date_approx: dt.approx || null, date_raw: dt.approx ? aRaw : null } });
+                description: pick(a.description, a.snippet, a.summary), date_approx: dt.approx || null, date_raw: dRaw } });
   }
 }
 
