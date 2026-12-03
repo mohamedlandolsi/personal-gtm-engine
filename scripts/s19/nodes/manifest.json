@@ -1,0 +1,87 @@
+[
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Build Requests",
+    "param": "jsCode",
+    "file": "runner/build_requests.js"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Build Follow-ups",
+    "param": "jsCode",
+    "file": "runner/build_followups.js"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Normalize",
+    "param": "jsCode",
+    "file": "runner/normalize.js"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Load Inputs",
+    "param": "query",
+    "file": "runner/load_inputs.sql"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Load Stage Raw",
+    "param": "query",
+    "file": "runner/load_stage_raw.sql"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Load Stage Raw",
+    "param": "options.queryReplacement",
+    "value": "={{ [ $(\"Set Run\").first().json.run_id, $(\"Set Run\").first().json.round, $(\"Set Run\").first().json.kind ] }}"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Load Raw",
+    "param": "query",
+    "file": "runner/load_raw.sql"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Load Raw",
+    "param": "options.queryReplacement",
+    "value": "={{ [ $(\"Set Run\").first().json.run_id, $(\"Set Run\").first().json.lane, $(\"Set Run\").first().json.kind, $(\"Set Run\").first().json.round ] }}"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Insert Items",
+    "param": "query",
+    "file": "runner/insert_items.sql"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Finish Run",
+    "param": "query",
+    "file": "runner/finish_run.sql"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Run Report",
+    "param": "assignments.assignments",
+    "file": "runner/run_report.assignments.json",
+    "json": true
+  },
+  {
+    "workflow": "ktnKy7at8KajYij8",
+    "node": "Shape Pages",
+    "param": "jsCode",
+    "file": "tapline_call/shape_pages.js"
+  },
+  {
+    "workflow": "ktnKy7at8KajYij8",
+    "node": "Log Call",
+    "param": "query",
+    "file": "tapline_call/log_call.sql"
+  },
+  {
+    "workflow": "fgl3bRZIvlfqSdRE",
+    "node": "Log Call",
+    "param": "query",
+    "file": "apify_run/log_call.sql"
+  }
+]

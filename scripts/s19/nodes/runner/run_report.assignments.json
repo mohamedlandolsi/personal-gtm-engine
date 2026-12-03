@@ -1,0 +1,80 @@
+[
+  {
+    "id": "p1",
+    "name": "run_id",
+    "value": "={{ $json.run_id }}",
+    "type": "string"
+  },
+  {
+    "id": "p2",
+    "name": "status",
+    "value": "={{ $json.status }}",
+    "type": "string"
+  },
+  {
+    "id": "p3",
+    "name": "items",
+    "value": "={{ Number($json.summary.items) }}",
+    "type": "number"
+  },
+  {
+    "id": "p4",
+    "name": "tapline_logged",
+    "value": "={{ Number($json.summary.tapline_logged) }}",
+    "type": "number"
+  },
+  {
+    "id": "p5",
+    "name": "tapline_delta",
+    "value": "={{ $json.summary.tapline_delta === null || $json.summary.tapline_delta === undefined ? null : Number($json.summary.tapline_delta) }}",
+    "type": "number"
+  },
+  {
+    "id": "p6",
+    "name": "tapline_reconciled",
+    "value": "={{ $json.summary.tapline_delta !== null && Number($json.summary.tapline_logged) === Number($json.summary.tapline_delta) }}",
+    "type": "boolean"
+  },
+  {
+    "id": "p12",
+    "name": "tapline_reused_lookups",
+    "value": "={{ Number($json.summary.tapline_reused_lookups || 0) }}",
+    "type": "number"
+  },
+  {
+    "id": "p13",
+    "name": "tapline_credits_nocache_equiv",
+    "value": "={{ Number($json.summary.tapline_credits_nocache_equiv) }}",
+    "type": "number"
+  },
+  {
+    "id": "p7",
+    "name": "apify_logged",
+    "value": "={{ String($json.summary.apify_logged) }}",
+    "type": "string"
+  },
+  {
+    "id": "p8",
+    "name": "apify_delta",
+    "value": "={{ $json.summary.apify_delta === null || $json.summary.apify_delta === undefined ? '' : String($json.summary.apify_delta) }}",
+    "type": "string"
+  },
+  {
+    "id": "p11",
+    "name": "apify_unattributed",
+    "value": "={{ $json.summary.apify_unattributed === null || $json.summary.apify_unattributed === undefined ? '' : String($json.summary.apify_unattributed) }}",
+    "type": "string"
+  },
+  {
+    "id": "p9",
+    "name": "apify_within_tolerance",
+    "value": "={{ $json.summary.apify_unattributed !== null && $json.summary.apify_unattributed !== undefined && Math.abs(Number($json.summary.apify_unattributed)) <= 0.001 }}",
+    "type": "boolean"
+  },
+  {
+    "id": "p10",
+    "name": "stop_reason",
+    "value": "={{ $json.summary.stop_reason || '' }}",
+    "type": "string"
+  }
+]

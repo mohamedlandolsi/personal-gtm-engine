@@ -68,8 +68,8 @@ await q(migration);
 const before = await objs();
 await q(migration);
 const after = await objs();
-check('migration runs twice; second run is a no-op (11 tables, 10 views, 13 functions, 10 queries, 2 caps)',
-  JSON.stringify(before) === JSON.stringify(after) && after.tables === 11 && after.views === 10 && after.fns === 13 &&
+check('migration runs twice; second run is a no-op (11 tables, 10 views, 14 functions, 10 queries, 2 caps)',
+  JSON.stringify(before) === JSON.stringify(after) && after.tables === 11 && after.views === 10 && after.fns === 14 &&
   after.queries === 10 && after.caps === 2 && after.places > 150, { before, after });
 const qs = await q(`select query_id, params->>'keywords' as k, params->>'location' as l, (params->>'depth')::int as d,
   params->>'posted_within' as w from bk_queries order by query_id`);
@@ -96,13 +96,13 @@ try {
   check("bk_country_norm: 'UK', 'London' -> united kingdom; 'DE', 'Berlin, Germany' -> germany",
     P['UK'].c === 'united kingdom' && P['London'].c === 'united kingdom' && P['DE'].c === 'germany' && P['Berlin, Germany'].c === 'germany', pl);
   const h = await one(`select bk_norm_domain('https://www.Example-T19.com/path?x=1') as d, bk_norm_domain('') as e,
-    bk_norm_url('HTTPS://www.news.test/a/?utm=1') as u, bk_size_band(30) as b1, bk_size_band(300) as b2,
+    bk_norm_url('HTTPS://www.news.test/a/?utm=1') as u, bk_size_band(30) as b1, bk_size_band(300) as b2, bk_size_band(9913) as b3, bk_size_band(1) as b4, bk_size_band(2) as b5,
     bk_norm_name('Acme GmbH') = bk_norm_name('ACME') as n1, bk_title_strength('Senior GTM Engineer', 'GTM Engineer') as s2,
     bk_title_strength('GTM Lead', 'GTM Engineer') as s1, bk_title_strength('Accountant', 'GTM Engineer') as s0,
     bk_same_company('Acme', null, 'Acme GmbH', 'acme.test') as sc1, bk_same_company('NewCo Ltd', null, 'OldCo', null) as sc0,
     bk_same_company(null, null, 'OldCo', null) as scn`);
-  check('helpers: domain, url, size band, name, title strength 2/1/0, same company true/false/null',
-    h.d === 'example-t19.com' && h.e === null && h.u === 'news.test/a' && h.b1 === '11-50' && h.b2 === '201-500' && h.n1 === true &&
+  check('helpers: domain, url, LinkedIn size bands (1, 2-10, 11-50, 201-500, 5001+), name, title strength 2/1/0, same company true/false/null',
+    h.d === 'example-t19.com' && h.e === null && h.u === 'news.test/a' && h.b1 === '11-50' && h.b2 === '201-500' && h.b3 === '5001+' && h.b4 === '1' && h.b5 === '2-10' && h.n1 === true &&
     h.s2 === 2 && h.s1 === 1 && h.s0 === 0 && h.sc1 === true && h.sc0 === false && h.scn === null, h);
 
   // ---------- golden SQL on fixture accounts -------------------------------------------
@@ -254,6 +254,16 @@ try {
 
   // ---------- v_bk_fill -----------------------------------------------------------------
   const fill = await one(`select * from v_bk_fill where lane = 'L1' and arm = 'tapline_details'`);
+  const cR2 = await call({ run: 't19-L1', qid: 'L1-Q02', lane: 'L1', provider: 'tapline', arm: 'tapline_details', credits: 4, items: 2 });
+  await rich(cR2, 'tapline_details', 'tapline', 'r2a', { qid: 'L1-Q02', li: 't19-acme', domain: 'acme-t19.test', emp: 30, country: 'DE', fields: { t19: true, enriched_by: 'tapline_company', company_cached: true } });
+  await rich(cR2, 'tapline_details', 'tapline', 'r2b', { qid: 'L1-Q02', li: 't19-acme', domain: 'acme-t19.test', emp: 30, country: 'DE', fields: { t19: true, enriched_by: 'tapline_company', company_cached: true } });
+  const stD = await one(`select credits, reused_lookups, credits_nocache from v_bk_arm_stats where lane = 'L1' and arm = 'tapline_details'`);
+  check('v_bk_arm_stats: a reused company page counts once per run and company (8 credits spent, 1 reused, 9 no-cache)',
+    num(stD.credits) === 8 && Number(stD.reused_lookups) === 1 && num(stD.credits_nocache) === 9, stD);
+  const scD = await one(`select usd_list from v_bk_scorecard where lane = 'L1' and arm = 'tapline_details'`);
+  check('v_bk_scorecard prices tapline_details at the no-cache credits (9 x 0.00039 = 0.00351)', num(scD.usd_list) === 0.00351, scD);
+  await q(`delete from bk_items where call_id = $1`, [cR2]);
+  await q(`delete from bk_calls where call_id = $1`, [cR2]);
   check('v_bk_fill: tapline_details 3 rows, domain 100%, description 33.3%, follow-up 33.3%, avg fill 0.8',
     Number(fill.rows) === 3 && num(fill.domain_pct) === 100 && num(fill.description_pct) === 33.3 && num(fill.followup_pct) === 33.3 &&
     num(fill.fill_score_avg) === 0.8, fill);
@@ -297,6 +307,12 @@ try {
   check('v_bk_quality L2: Tapline domain 0.5, size band 1, country 1 (DE = Germany); Apify domain 0.5, size 0, country 0.5 (missing = miss)',
     num(t2.domain_exact) === 0.5 && num(t2.size_band_match) === 1 && num(t2.country_match) === 1 && Number(t2.n_golden) === 2 &&
     num(a2.domain_exact) === 0.5 && num(a2.size_band_match) === 0 && num(a2.country_match) === 0.5, { t2, a2 });
+  const qd = await one(`select bk_queue_golden_disagreements('L2', 15) as n`);
+  const qd2 = await one(`select bk_queue_golden_disagreements('L2', 15) as n`);
+  const qdItem = await one(`select i.arm, i.entity_key from bk_labels l join bk_items i using (item_id) where i.lane = 'L2'`);
+  check('golden size disagreements go to the label queue once: only Apify g1 (60 = 51-200 vs golden 25 = 11-50)',
+    qd.n === 1 && qd2.n === 0 && qdItem.arm === 'apify_company' && qdItem.entity_key === 'co:t19-g1', { qd, qd2, qdItem });
+  await q(`delete from bk_labels where item_id in (select item_id from bk_items where lane = 'L2')`);
   const t1q = qa['L1/tapline_details'], a1q = qa['L1/apify_curious'];
   check('v_bk_quality L1: only human labels count (Tapline precision 1.0 from 2, Apify 0.0 from 2, relevance 0.75 / 0)',
     num(t1q.precision) === 1 && Number(t1q.n_labels) === 2 && num(t1q.relevance) === 0.75 && num(a1q.precision) === 0 && Number(a1q.n_labels) === 2 && num(a1q.relevance) === 0, { t1q, a1q });

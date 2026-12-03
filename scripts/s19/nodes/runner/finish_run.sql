@@ -1,0 +1,26 @@
+-- Close the run: status, balances after, ledger totals and both reconciliations (plan section 11 checks 1 and 2).
+-- Apify: unrounded; apify_unattributed = meter delta minus logged run charges (per lane it must stay within $0.001).
+update bk_runs r set
+  finished_at = now(),
+  status = case when $2 = '' then 'done' when $2 like '%bk_guard%' then 'stopped_budget' else 'failed' end,
+  summary = r.summary || jsonb_build_object(
+    'stop_reason', nullif($2, ''),
+    'tapline_after', nullif($3, '')::numeric,
+    'apify_after', nullif($4, '')::numeric,
+    'tapline_logged', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id),
+    'apify_logged', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id),
+    'tapline_delta', (r.summary->>'tapline_before')::numeric - nullif($3, '')::numeric,
+    'apify_delta', nullif($4, '')::numeric - (r.summary->>'apify_before')::numeric,
+    'apify_unattributed', (nullif($4, '')::numeric - (r.summary->>'apify_before')::numeric)
+                          - (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id),
+    -- round 2 reuses earlier company pages: each reused look-up would have cost 1 credit; scoring uses the no-cache figure
+    'tapline_reused_lookups', (select count(distinct company_li) from bk_items
+                               where run_id = r.run_id and fields->>'company_cached' = 'true'),
+    'tapline_credits_nocache_equiv', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id)
+                                     + (select count(distinct company_li) from bk_items
+                                        where run_id = r.run_id and fields->>'company_cached' = 'true'),
+    'calls', (select count(*) from bk_calls where run_id = r.run_id),
+    'calls_failed', (select count(*) from bk_calls where run_id = r.run_id and not ok),
+    'items', (select count(*) from bk_items where run_id = r.run_id))
+where r.run_id = $1
+returning r.run_id, r.status, r.summary

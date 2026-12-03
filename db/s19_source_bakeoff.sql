@@ -5,7 +5,8 @@
 -- What it adds:
 --   bk_queries (seeded with the 10 frozen L1 queries), bk_runs, bk_calls, bk_raw, bk_items,
 --   bk_golden, bk_labels, bk_promoted, bk_budget, bk_prices, bk_country_tz
---   bk_guard(), bk_sample_for_labels(), bk_save_label(), bk_strip_person(), bk_purge_person_raw()
+--   bk_guard(), bk_sample_for_labels(), bk_queue_golden_disagreements(), bk_save_label(), bk_strip_person(),
+--   bk_purge_person_raw()
 --   helpers bk_norm_domain(), bk_norm_name(), bk_norm_url(), bk_size_band(), bk_place(),
 --     bk_country_norm(), bk_title_strength(), bk_same_company()
 --   views v_bk_budget, v_bk_inputs, v_bk_arm_stats, v_bk_overlap, v_bk_fill, v_bk_pregate,
@@ -19,6 +20,7 @@
 --   bk_items.country  company HQ country (not the job location, which goes to fields.location).
 --   bk_items.fields   provider-neutral keys: description, location, publisher, rank (L4 position, 1 = first),
 --                     enriched_by ('tapline_company' when the L1 rich follow-up filled the firmographics),
+--                     company_cached (round 2 reused an earlier round's company page: scored at 1 credit, not spent),
 --                     date_approx + date_raw (posted_at derived from a relative age such as "3 days ago").
 --   Approximate dates count in no freshness metric until a human label (correct, not stale) confirms the item.
 -- =====================================================================
@@ -278,13 +280,12 @@ language sql immutable as $$
     '^[a-z]+://', ''), '^www\.', ''), '?', 1), '#', 1), '/'), '')
 $$;
 
--- LinkedIn size bands.
+-- LinkedIn size bands; L2 size is scored on the band, never on the exact count.
 create or replace function bk_size_band(n int) returns text
 language sql immutable as $$
   select case when n is null or n < 0 then null when n <= 1 then '1' when n <= 10 then '2-10'
               when n <= 50 then '11-50' when n <= 200 then '51-200' when n <= 500 then '201-500'
-              when n <= 1000 then '501-1000' when n <= 5000 then '1001-5000' when n <= 10000 then '5001-10000'
-              else '10001+' end
+              when n <= 1000 then '501-1000' when n <= 5000 then '1001-5000' else '5001+' end
 $$;
 
 -- Best bk_country_tz row for a place text: exact code first, then the window in offset order (like the engine), far last.
@@ -360,7 +361,9 @@ create or replace view v_bk_arm_stats as
 with c as (
   select c.* from bk_calls c join bk_runs r on r.run_id = c.run_id where r.kind = 'main'
 ), u as (
-  select i.lane, i.arm, count(distinct i.entity_key) as uniq_entities
+  select i.lane, i.arm, count(distinct i.entity_key) as uniq_entities,
+         -- round 2 reuses round 1 company pages: each reused look-up is a credit not spent (fields.company_cached)
+         count(distinct (i.run_id, i.company_li)) filter (where i.fields->>'company_cached' = 'true') as reused_lookups
   from bk_items i join bk_runs r on r.run_id = i.run_id where r.kind = 'main'
   group by i.lane, i.arm
 )
@@ -376,7 +379,9 @@ select c.lane, c.arm, c.provider,
        percentile_cont(0.5)  within group (order by c.latency_ms) as p50_ms,
        percentile_cont(0.95) within group (order by c.latency_ms) as p95_ms,
        round(sum(c.latency_ms)::numeric / nullif(sum(c.items_returned), 0), 1) as ms_per_item,
-       round(100.0 * avg((c.ok and c.items_returned = 0)::int), 1) as empty_pct
+       round(100.0 * avg((c.ok and c.items_returned = 0)::int), 1) as empty_pct,
+       coalesce(max(u.reused_lookups), 0) as reused_lookups,
+       sum(c.credits) + coalesce(max(u.reused_lookups), 0) as credits_nocache   -- what scoring uses
 from c left join u on u.lane = c.lane and u.arm = c.arm
 group by c.lane, c.arm, c.provider;
 
@@ -610,9 +615,13 @@ with w (lane, w_quality, w_yield, w_cost, w_fill, w_rel) as (values
          (select usd from bk_prices where key = 'tapline_credit_payg') as payg
 ), mi as (
   select i.* from bk_items i join bk_runs r on r.run_id = i.run_id where r.kind = 'main'
-), cst as (     -- unrounded spend per arm (v_bk_arm_stats rounds to 4 decimals)
-  select c.lane, c.arm, sum(c.credits) as credits, sum(c.usd_actual) as usd_apify
-  from bk_calls c join bk_runs r on r.run_id = c.run_id where r.kind = 'main'
+), rl as (      -- reused round 1 company pages per arm (fields.company_cached)
+  select lane, arm, count(distinct (run_id, company_li)) as n from mi where fields->>'company_cached' = 'true' group by lane, arm
+), cst as (     -- unrounded spend per arm; Tapline at the no-cache equivalent (each reused company page counts 1 credit)
+  select c.lane, c.arm, sum(c.credits) + coalesce(max(rl.n), 0) as credits, sum(c.usd_actual) as usd_apify
+  from bk_calls c join bk_runs r on r.run_id = c.run_id
+  left join rl on rl.lane = c.lane and rl.arm = c.arm
+  where r.kind = 'main'
   group by c.lane, c.arm
 ), arms as (
   select distinct lane, provider, arm from mi
@@ -804,6 +813,33 @@ $$;
 
 -- Close-out: delete person payloads (L4, L5) and strip person keys from every other raw row.
 -- Returns rows deleted + rows stripped.
+-- Golden disagreements to the blind label queue (plan 9.5): L2 rows whose LinkedIn size band differs from the
+-- golden account's band, split evenly over the arms. Returns the number of items queued.
+create or replace function bk_queue_golden_disagreements(p_lane text, p_limit int default 15) returns int
+language sql as $$
+  with base as (
+    select i.item_id, i.arm
+    from bk_items i
+    join bk_runs r on r.run_id = i.run_id and r.kind = 'main'
+    join bk_golden g on g.lane = i.lane and i.entity_key = 'co:' || g.key
+    where p_lane = 'L2' and i.lane = 'L2'
+      and bk_size_band(i.employee_count) is not null
+      and bk_size_band((g.truth->>'employee_count')::int) is not null
+      and bk_size_band(i.employee_count) <> bk_size_band((g.truth->>'employee_count')::int)
+      and not exists (select 1 from bk_labels l where l.item_id = i.item_id)
+  ), cand as (
+    select item_id, row_number() over (partition by arm order by random()) as rn from base
+  ), per as (
+    select ceil(p_limit::numeric / greatest((select count(distinct arm) from base), 1)) as k
+  ), ins as (
+    insert into bk_labels (item_id, blind_code)
+    select item_id, substr(md5(item_id::text || clock_timestamp()::text), 1, 8)
+    from cand cross join per where rn <= per.k
+    returning 1
+  )
+  select count(*)::int from ins;
+$$;
+
 create or replace function bk_purge_person_raw() returns int
 language sql as $$
   with d as (delete from bk_raw where is_person returning 1),
