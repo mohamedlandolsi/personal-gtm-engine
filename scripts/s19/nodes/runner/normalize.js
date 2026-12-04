@@ -55,7 +55,7 @@ const emit = (r, x) => {
   if (!arms.has(arm)) return;
   if (!x.entity_key) { skipped++; return; }
   const fields = {};
-  for (const [k, v] of Object.entries(x.fields || {})) if (v !== null && v !== undefined && v !== '' && v !== false) fields[k] = v;
+  for (const [k, v] of Object.entries(x.fields || {})) if (v !== null && v !== undefined && v !== '' && (v !== false || k === 'filter_pass')) fields[k] = v;
   const row = {
     call_id: Number(r.call_id), run_id: run.run_id, lane: run.lane, provider: r.provider, arm,
     query_id: s(x.query_id !== undefined ? x.query_id : r.query_id), entity_key: x.entity_key,
@@ -180,7 +180,28 @@ if (run.lane === 'L2') {
 // ---------- L3 ----------
 if (run.lane === 'L3') {
   const bySlugName = {};
-  for (const i of inputs) if (i.name) bySlugName[('"' + i.name + '"').toLowerCase()] = i.key;
+  const nq = i => (i.params && i.params.news_query) || '"' + i.name + '"';
+  for (const i of inputs) if (i.name) { bySlugName[nq(i).toLowerCase()] = i.key; bySlugName[('"' + i.name + '"').toLowerCase()] = i.key; }
+  // Soft post-filter (ADR-149), stored as fields.filter_pass and never used to drop: title or snippet contains the company name
+  // AND (any L2 specialty OR an industry word OR the full domain OR the domain root, the root only when it differs from the name).
+  // Matching is case and accent insensitive on whole words; a legal suffix (AB, GmbH, SL...) is not required in the text.
+  const fold = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const has = (text, term) => !!term && new RegExp('(^|[^\\p{L}\\p{N}])' + esc(fold(term)) + '([^\\p{L}\\p{N}]|$)', 'u').test(text);
+  const LEGAL = /[\s,]+(ab|gmbh|ag|inc|llc|ltd|limited|plc|sl|slu|sa|sas|sarl|srl|spa|bv|nv|oy|as|asa|aps|a\/s|kg|co|corp|corporation|company)\.?$/i;
+  const STOP = new Set(['and', 'the', 'for', 'with', 'other', 'services', 'service', 'products', 'activities']);
+  const rel = {};
+  for (const i of inputs) {
+    const p = i.params || {};
+    const name = fold(s(i.name) || '').replace(LEGAL, '').trim();
+    const dom = s(p.domain) ? fold(p.domain).replace(/^www\./, '') : null;
+    const root = dom ? dom.split('.')[0] : null;
+    const terms = [].concat(Array.isArray(p.specialties) ? p.specialties : [],
+      fold(p.industry || '').split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 4 && !STOP.has(w)),
+      dom ? [dom] : [], root && root !== name.replace(/\s+/g, '') ? [root] : []).map(fold).filter(Boolean);
+    rel[i.key] = { name, terms };
+  }
+  const passes = (k, text) => { const m = rel[k]; if (!m || !m.name || !has(text, m.name)) return false; return m.terms.some(t => has(text, t)); };
   const perKey = {};
   const take = (k, n) => { perKey[k] = (perKey[k] || 0) + 1; return perKey[k] <= n; };
   for (const r of rows) {
@@ -203,7 +224,9 @@ if (run.lane === 'L3') {
     let slug = r.query_id;
     if (r.arm === 'apify_news') slug = bySlugName[String(pick(a.query, a.searchQuery, a.request && a.request.query) || '').toLowerCase()] || null;
     if (!url) { skipped++; continue; }
-    if (!take(r.arm + '|' + (slug || '?'), 3)) continue;   // 3 articles per company and arm (Apify asks for 3)
+    if (!take(r.arm + '|' + (slug || '?'), 3)) continue;   // each vendor's own top 3, unfiltered (scoring uses these)
+    const snippet = pick(a.description, a.snippet, a.summary);
+    const filter_pass = passes(slug, fold(pick(a.title, a.headline)) + ' ' + fold(snippet));
     // Brave news only gives a relative age: posted_at is then derived from the run day, flagged date_approx, raw text kept in date_raw.
     // Brave's published_at looks exact but is back-computed from age_label ("1 week ago"): a relative label makes the date approx.
     const aRaw = pick(a.publishedAt, a.published_at, a.date, a.pubDate, a.page_age, a.age, a.published);
@@ -212,8 +235,9 @@ if (run.lane === 'L3') {
     if (ageLabel && dt.d && /\bago\b|^(just now|now|today|yesterday)$/i.test(ageLabel)) { dt.approx = true; }
     const dRaw = dt.approx ? (ageLabel || aRaw) : null;
     emit(r, { entity_key: 'url:' + url, query_id: slug, company_li: slug, title: pick(a.title, a.headline), posted_at: dt.d, source_url: url,
-      fields: { publisher: pick(nameOf(a.publisher), nameOf(a.source), a.meta_url && a.meta_url.hostname, host(url)),
-                description: pick(a.description, a.snippet, a.summary), date_approx: dt.approx || null, date_raw: dRaw } });
+      // publisher = host of the article URL (Google News: the decoded publisherUrl); the vendor's own label is kept as publisher_label
+      fields: { publisher: host(url), publisher_label: pick(nameOf(a.publisher), nameOf(a.source), a.meta_url && a.meta_url.hostname),
+                description: snippet, date_approx: dt.approx || null, date_raw: dRaw, filter_pass } });
   }
 }
 

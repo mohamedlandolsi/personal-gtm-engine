@@ -45,11 +45,13 @@ if (run.lane === 'L2') {
 }
 if (run.lane === 'L3') {
   const named = inputs.filter(i => i.name);
+  // ADR-149: one query string per company for both news arms, built in Load Inputs ('"<name>" <disambiguator>')
+  const nq = i => (i.params && i.params.news_query) || '"' + i.name + '"';
   if (has('apify_news')) specs.push(apf('apify_news', '', 'automation-lab~google-news-scraper',
-    { queries: named.map(i => '"' + i.name + '"'), publishedAfter: from90, maxArticles: 3, decodeUrls: true },
+    { queries: named.map(nq), publishedAfter: from90, maxArticles: 3, decodeUrls: true },
     named.length * 3 * 0.0023 + 0.03, named.length * 3));
   if (has('tapline_news')) for (const i of named) specs.push(tap('tapline_news', i.key, '/v1/brave-search/news',
-    { query: '"' + i.name + '"', date_from: from90, date_to: today }, 5, 1));
+    { query: nq(i), date_from: from90, date_to: today }, 5, 1));
   // tapline_posts makes no call: Normalize reads the L2 company payloads.
 }
 if (run.lane === 'L4') {

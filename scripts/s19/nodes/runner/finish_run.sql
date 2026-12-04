@@ -5,6 +5,10 @@ update bk_runs r set
   status = case when $2 = '' then 'done' when $2 like '%bk_guard%' then 'stopped_budget' else 'failed' end,
   summary = r.summary || jsonb_build_object(
     'stop_reason', nullif($2, ''),
+    -- L3 soft post-filter (ADR-149), second view only: kept top-3 articles per arm with filter_pass = false
+    'noise_dropped', (select coalesce(jsonb_object_agg(arm, n), '{}'::jsonb) from (
+                        select arm, count(*) filter (where fields->>'filter_pass' = 'false') as n from bk_items
+                        where run_id = r.run_id and lane = 'L3' and fields ? 'filter_pass' group by arm) f),
     'tapline_after', nullif($3, '')::numeric,
     'apify_after', nullif($4, '')::numeric,
     'tapline_logged', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id),

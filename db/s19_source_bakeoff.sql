@@ -480,9 +480,15 @@ with mi as (
          avg(case when l.correct then (not coalesce(l.stale, false))::int else 0 end)
            filter (where l.labeled_by = 'mohamed' and l.correct is not null) as precision,
          avg(l.relevant / 2.0) filter (where l.labeled_by = 'mohamed') as relevance,
-         avg(coalesce(l.masked, false)::int) filter (where l.labeled_by = 'mohamed') as masked_rate
+         avg(coalesce(l.masked, false)::int) filter (where l.labeled_by = 'mohamed') as masked_rate,
+         -- L3 second view (ADR-149): precision among articles that pass the soft post-filter; scoring keeps the unfiltered precision
+         avg(case when l.correct then (not coalesce(l.stale, false))::int else 0 end)
+           filter (where l.labeled_by = 'mohamed' and l.correct is not null and i.fields->>'filter_pass' = 'true') as precision_filtered
   from mi i join bk_labels l on l.item_id = i.item_id
   group by i.lane, i.arm
+), fpr as (     -- share of kept L3 articles that pass the soft post-filter
+  select lane, arm, avg((fields->>'filter_pass')::boolean::int) as filter_pass_rate
+  from mi where fields ? 'filter_pass' group by lane, arm
 ), l2i as (     -- latest item per arm and company
   select distinct on (arm, entity_key) * from mi where lane = 'L2' order by arm, entity_key, item_id desc
 ), l2 as (
@@ -571,14 +577,16 @@ select a.lane, a.provider, a.arm,
        round(l5.title_match, 3) as title_match, round(l5.employer_match, 3) as employer_match,
        round(l5.title_masked, 3) as title_masked, round(l5.left_detected, 3) as left_detected, round(l5.false_left, 3) as false_left,
        l3.n_known_triggers, round(l3.trigger_recall, 3) as trigger_recall,
-       coalesce(apx.approx_dates_unconfirmed, 0) as approx_dates_unconfirmed
+       coalesce(apx.approx_dates_unconfirmed, 0) as approx_dates_unconfirmed,
+       round(lab.precision_filtered, 3) as precision_filtered, round(fpr.filter_pass_rate, 3) as filter_pass_rate
 from arms a
 left join lab on lab.lane = a.lane and lab.arm = a.arm
 left join l2 on a.lane = 'L2' and l2.arm = a.arm
 left join l4 on a.lane = 'L4' and l4.arm = a.arm
 left join l5 on a.lane = 'L5' and l5.arm = a.arm
 left join l3 on a.lane = 'L3' and l3.arm = a.arm
-left join apx on apx.lane = a.lane and apx.arm = a.arm;
+left join apx on apx.lane = a.lane and apx.arm = a.arm
+left join fpr on fpr.lane = a.lane and fpr.arm = a.arm;
 
 -- Promoted companies and what the engine wrote for them, per provider set (9.4 step 4).
 create or replace view v_bk_downstream as

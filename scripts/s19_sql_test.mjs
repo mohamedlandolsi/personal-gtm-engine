@@ -382,6 +382,13 @@ try {
   check('after a confirming human label the approximate date counts: recall 1, 1 useful article at 5 credits (0.00195 USD each)',
     num(qa3b.tapline_news.trigger_recall) === 1 && Number(qa3b.tapline_news.approx_dates_unconfirmed) === 0 &&
     num(sc3.tapline_news.useful) === 1 && num(sc3.tapline_news.cost_per_useful) === 0.00195, { q: qa3b.tapline_news, s: sc3.tapline_news });
+  await q(`update bk_items set fields = fields || '{"filter_pass": false}'::jsonb where entity_key = 'url:t19-2'`);
+  await q(`update bk_items set fields = fields || '{"filter_pass": true}'::jsonb where entity_key = 'url:t19-1'`);
+  const qa3c = Object.fromEntries((await q(`select * from v_bk_quality where lane = 'L3'`)).map(r => [r.arm, r]));
+  check('soft post-filter is a second view: unfiltered precision stays 1.0, precision_filtered empty, pass rate 0 (Tapline) and 1 (Apify)',
+    num(qa3c.tapline_news.precision) === 1 && qa3c.tapline_news.precision_filtered === null && num(qa3c.tapline_news.filter_pass_rate) === 0 &&
+    num(qa3c.apify_news.filter_pass_rate) === 1 && qa3c.tapline_posts.filter_pass_rate === null, { t: qa3c.tapline_news, a: qa3c.apify_news });
+  await q(`update bk_items set fields = fields - 'filter_pass' where entity_key in ('url:t19-1', 'url:t19-2')`);
   await q(`delete from bk_labels where blind_code = 't19lab01'`);
 
   // ---------- scorecard ------------------------------------------------------------------------
