@@ -38,8 +38,12 @@
 - Claude Code may run "GTM Source Bake-off" (hwgNCxvSN356wiVp) with execute_workflow, executionMode "manual",
   only after I reply "go <lane> <kind>" for that run (e.g. "go L2 pilot"). One approval = one run.
 - Before each run: set Run Settings with setNodeParameter (lane, kind, round, depth, input_limit, followup_cap,
-  top_k, run_suffix), re-read the node, show me the values and v_bk_budget, and confirm that nothing else used
-  Tapline or Apify since the last run. Then wait for my "go".
+  top_k, run_suffix), re-read the node, show me the values, v_bk_budget and the current Tapline balance. Then wait
+  for my "go".
+- Tapline or Apify use between runs (e.g. the scheduled Claude digest) is not a blocker: Finish Run records it in
+  summary.outside_spend_since_last (this run's opening balance against the last run's closing balance). Only an
+  in-run reconciliation mismatch fails a run.
+- Never start a run between 01:30 and 03:00 Tunis time on Mon, Wed or Fri (digest window), even after a "go".
 - Preflight drift check, before every run: the live node bodies of the runner, BK Tapline Call and BK Apify Run
   must match scripts/s19/nodes/ byte for byte. Save each get_workflow_details result to a file and run
   `node scripts/s19/verify_nodes.mjs <files>`; any DRIFT (or a disabled node) stops the run. scripts/s19/nodes/ is

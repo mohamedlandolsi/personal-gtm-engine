@@ -9,6 +9,14 @@ update bk_runs r set
     'noise_dropped', (select coalesce(jsonb_object_agg(arm, n), '{}'::jsonb) from (
                         select arm, count(*) filter (where fields->>'filter_pass' = 'false') as n from bk_items
                         where run_id = r.run_id and lane = 'L3' and fields ? 'filter_pass' group by arm) f),
+    -- provider use between runs (e.g. the scheduled digest): this run's opening balance against the last run's closing one.
+    -- Recorded, never a blocker; only an in-run reconciliation mismatch fails a run.
+    'outside_spend_since_last', (select jsonb_build_object('since_run', p.run_id,
+                                   'tapline', (p.summary->>'tapline_after')::numeric - (r.summary->>'tapline_before')::numeric,
+                                   'apify', (r.summary->>'apify_before')::numeric - (p.summary->>'apify_after')::numeric)
+                                 from bk_runs p
+                                 where p.run_id <> r.run_id and p.finished_at < r.started_at and p.summary ? 'tapline_after'
+                                 order by p.finished_at desc limit 1),
     'tapline_after', nullif($3, '')::numeric,
     'apify_after', nullif($4, '')::numeric,
     'tapline_logged', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id),
