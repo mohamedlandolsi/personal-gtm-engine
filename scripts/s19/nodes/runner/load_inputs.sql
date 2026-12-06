@@ -2,16 +2,17 @@
 -- L3 params (ADR-149): news_query = '"<name>" <first L2 specialty>', or the bare quoted name when the L2 page has none (never the
 -- industry); identical for both news arms. specialties (all, L2 page), industry (L2, else account) and domain (L2, else account)
 -- feed the soft post-filter in Normalize.
--- L3 pilot only: a non-empty input_override (comma-separated company slugs) replaces the L2 inputs. Main runs ignore it.
+-- L3 and L5 pilots only: a non-empty input_override (comma-separated slugs) picks the inputs: company slugs replace the L2 inputs
+-- for L3, golden profile slugs filter the L5 golden set. Main runs ignore it.
 with p as (select $1::text as lane, $2::int as lim, $3::text as kind, coalesce($4::text, '') as ov),
 ov as (
   select distinct lower(trim(x)) as key from p cross join lateral regexp_split_to_table(p.ov, ',') as x(x)
-  where p.lane = 'L3' and p.kind = 'pilot' and trim(x) <> ''),
+  where p.lane in ('L3', 'L5') and p.kind = 'pilot' and trim(x) <> ''),
 l2prev as (
   select distinct x.key from bk_runs r cross join p
   cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.summary->'inputs') = 'array' then r.summary->'inputs' else '[]'::jsonb end) as x(key)
   where r.lane = 'L2' and r.kind = p.kind and not exists (select 1 from ov)
-  union select key from ov),
+  union select ov.key from ov cross join p where p.lane = 'L3'),
 names as (
   select distinct on (i.company_li) i.company_li, i.company_name
   from bk_items i join bk_runs r on r.run_id = i.run_id cross join p
@@ -64,7 +65,8 @@ src as (
                           regexp_replace(trim(a.company_name), '^(https?://)?(www\.)?([a-z0-9-]+)\.[a-z]{2,}(\.[a-z]{2,})?/?$', '\3', 'i'),
                           '[[:space:],]+(ab|gmbh|ag|inc|llc|ltd|limited|plc|sl|sa|sas|srl|bv|oy|as|aps|kg|corp)\.?$', '', 'i')) as mn) m
     where g.lane = 'L4'
-  union all select 'L5', g.key, null, null::jsonb, 0, g.key from bk_golden g where g.lane = 'L5')
+  union all select 'L5', g.key, null, null::jsonb, 0, g.key from bk_golden g
+    where g.lane = 'L5' and (not exists (select 1 from ov) or g.key in (select key from ov)))
 select s.key, s.name, s.params from src s cross join p
 where s.lane = p.lane and (s.lane not in ('L3', 'L4') or s.name is not null)
 order by s.grp, s.ord
