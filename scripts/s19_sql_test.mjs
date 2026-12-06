@@ -68,8 +68,8 @@ await q(migration);
 const before = await objs();
 await q(migration);
 const after = await objs();
-check('migration runs twice; second run is a no-op (11 tables, 10 views, 14 functions, 10 queries, 2 caps)',
-  JSON.stringify(before) === JSON.stringify(after) && after.tables === 11 && after.views === 10 && after.fns === 14 &&
+check('migration runs twice; second run is a no-op (11 tables, 10 views, 17 functions, 10 queries, 2 caps)',
+  JSON.stringify(before) === JSON.stringify(after) && after.tables === 11 && after.views === 10 && after.fns === 17 &&
   after.queries === 10 && after.caps === 2 && after.places > 150, { before, after });
 const qs = await q(`select query_id, params->>'keywords' as k, params->>'location' as l, (params->>'depth')::int as d,
   params->>'posted_within' as w from bk_queries order by query_id`);
@@ -104,6 +104,15 @@ try {
   check('helpers: domain, url, LinkedIn size bands (1, 2-10, 11-50, 201-500, 5001+), name, title strength 2/1/0, same company true/false/null',
     h.d === 'example-t19.com' && h.e === null && h.u === 'news.test/a' && h.b1 === '11-50' && h.b2 === '201-500' && h.b3 === '5001+' && h.b4 === '1' && h.b5 === '2-10' && h.n1 === true &&
     h.s2 === 2 && h.s1 === 1 && h.s0 === 0 && h.sc1 === true && h.sc0 === false && h.scn === null, h);
+
+  const pk = await one(`select bk_person_key('José María López-García, MBA') as k1, bk_person_key('Dr. Zoë  Gööd (She/Her)') as k2,
+    bk_person_key('Søren Æbelø') as k3, bk_person_key('Madonna') as k4, bk_person_key('Jean-Pierre Dupont Jr.') as k5, bk_person_key(null) as k6,
+    bk_person_ambiguous('j smith', 'john smith') as a1, bk_person_ambiguous('jane smith', 'john smith') as a2,
+    bk_person_ambiguous('john s', 'john smith') as a3, bk_person_ambiguous('john smith', 'john smith') as a4,
+    bk_person_ambiguous('john smith', null) as a5, bk_person_ambiguous('john smith', 'jane doe') as a6`);
+  check('bk_person_key: accents folded, middle names, credentials, honorifics and brackets dropped, one token -> null; ambiguity: initial, other first name, last initial',
+    pk.k1 === 'jose garcia' && pk.k2 === 'zoe good' && pk.k3 === 'soren aebelo' && pk.k4 === null && pk.k5 === 'jean dupont' && pk.k6 === null &&
+    pk.a1 === true && pk.a2 === true && pk.a3 === true && pk.a4 === false && pk.a5 === false && pk.a6 === false, pk);
 
   // ---------- golden SQL on fixture accounts -------------------------------------------
   await q(`insert into accounts (account_id, company_name, domain, status, source, linkedin_url, country, employee_count, source_meta) values
@@ -152,11 +161,11 @@ try {
     [o.run, o.qid ?? null, o.lane, o.provider, o.arm, o.target ?? 't19', o.ok ?? true, o.http ?? 200, o.ms ?? 1000, o.items ?? 1,
      o.credits ?? 0, o.usd ?? 0])).call_id;
   const item = (cid, o) => q(`insert into bk_items (call_id, run_id, lane, provider, arm, query_id, entity_key, company_name, company_li,
-      company_domain, employee_count, country, industry, title, person_name, posted_at, source_url, fields, fill_score)
-    values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+      company_domain, employee_count, country, industry, title, person_name, posted_at, source_url, fields, fill_score, company_match)
+    values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
     [cid, o.run, o.lane, o.provider, o.arm, o.qid ?? null, o.key, o.name ?? null, o.li ?? null, o.domain ?? null, o.emp ?? null,
      o.country ?? null, o.industry ?? null, o.title ?? null, o.person ?? null, o.posted ?? null, o.url ?? null,
-     JSON.stringify(o.fields ?? { t19: true }), o.fill ?? null]);
+     JSON.stringify(o.fields ?? { t19: true }), o.fill ?? null, o.cm ?? null]);
 
   // ---------- bk_guard and v_bk_budget ----------------------------------------------------
   const cPilot = await call({ run: 't19-pilot', lane: 'L1', provider: 'tapline', arm: 'tapline_basic', credits: 2480, items: 10 });
@@ -318,22 +327,36 @@ try {
     num(t1q.precision) === 1 && Number(t1q.n_labels) === 2 && num(t1q.relevance) === 0.75 && num(a1q.precision) === 0 && Number(a1q.n_labels) === 2 && num(a1q.relevance) === 0, { t1q, a1q });
 
   // ---------- L4 golden quality --------------------------------------------------------------
+  // Matching is on the person key of full_name (ADR-149 L4 note), never on the profile slug: the Apify arm
+  // returns opaque profile ids, so its "good" row has a different slug and still hits.
   await q(`insert into bk_golden (lane, key, truth, source) values
-    ('L4', 't19-acc',  '{"people":[{"slug":"t19-good","status":"used_in_outreach"},{"slug":"t19-rej","status":"rejected"}]}', 't19'),
-    ('L4', 't19-acc2', '{"people":[{"slug":"t19-good2","status":"used_in_outreach"}]}', 't19')`);
+    ('L4', 't19-acc',  '{"people":[{"slug":"t19-good","full_name":"Zoë Gööd","status":"used_in_outreach"},{"slug":"t19-rej","full_name":"Rex Reject","status":"rejected"}]}', 't19'),
+    ('L4', 't19-acc2', '{"people":[{"slug":"t19-good2","full_name":"Gil Second","status":"used_in_outreach"}]}', 't19')`);
   const L4 = { run: 't19-L4', lane: 'L4' };
   const cT4 = await call({ ...L4, provider: 'tapline', arm: 'tapline_people', credits: 11, items: 2 });
-  const cA4 = await call({ ...L4, provider: 'apify', arm: 'apify_people', usd: 0.03, items: 2 });
-  await item(cT4, { ...L4, provider: 'tapline', arm: 'tapline_people', qid: 't19-acc', key: 'in:t19-rej',  li: 't19-acc', fields: { t19: 1, rank: 1 } });
-  await item(cT4, { ...L4, provider: 'tapline', arm: 'tapline_people', qid: 't19-acc', key: 'in:t19-good', li: 't19-acc', fields: { t19: 1, rank: 2 } });
-  await item(cA4, { ...L4, provider: 'apify', arm: 'apify_people', qid: 't19-acc', key: 'in:t19-other', li: 't19-acc', fields: { t19: 1, rank: 2 } });
-  await item(cA4, { ...L4, provider: 'apify', arm: 'apify_people', qid: 't19-acc', key: 'in:t19-good', li: 't19-acc', fields: { t19: 1, rank: 1 } });
+  const cA4 = await call({ ...L4, provider: 'apify', arm: 'apify_people', usd: 0.03, items: 3 });
+  const p4 = { ...L4, qid: 't19-acc', li: 't19-acc', cm: 'T19 Acc' };
+  await item(cT4, { ...p4, provider: 'tapline', arm: 'tapline_people', key: 'in:t19-rej',  person: 'Rex Reject (He/Him)', fields: { t19: 1, rank: 1 } });
+  await item(cT4, { ...p4, provider: 'tapline', arm: 'tapline_people', key: 'in:t19-good', person: 'Dr. Zoe Anne Good, PhD', fields: { t19: 1, rank: 2 } });
+  await item(cA4, { ...p4, provider: 'apify', arm: 'apify_people', li: '9912345', key: 'in:t19-other', person: 'Other Person', fields: { t19: 1, rank: 2 } });
+  await item(cA4, { ...p4, provider: 'apify', arm: 'apify_people', li: '9912345', key: 'in:acwaat19good', person: 'ZOE GOOD', fields: { t19: 1, rank: 1 } });
+  await item(cA4, { ...L4, provider: 'apify', arm: 'apify_people', qid: 't19-acc2', li: 't19-acc2', cm: 'T19 Acc2', key: 'in:acwaat19g2', person: 'G. Second', fields: { t19: 1, rank: 1 } });
   const qa4 = Object.fromEntries((await q(`select * from v_bk_quality where lane = 'L4'`)).map(r => [r.arm, r]));
-  check('v_bk_quality L4: rejected ranked first loses hit@1 (Tapline 0 / 0.5 / rej 0.5), Apify 0.5 / 0.5 / 0',
+  check('v_bk_quality L4 on names: rejected ranked first loses hit@1 (Tapline 0 / 0.5 / rej 0.5), Apify 0.5 / 0.5 / 0 (an unlabeled initial does not count)',
     num(qa4.tapline_people.hit_at_1) === 0 && num(qa4.tapline_people.hit_at_3) === 0.5 && num(qa4.tapline_people.rejected_first) === 0.5 &&
     num(qa4.apify_people.hit_at_1) === 0.5 && num(qa4.apify_people.hit_at_3) === 0.5 && num(qa4.apify_people.rejected_first) === 0, qa4);
   const ov4 = await one(`select * from v_bk_overlap where lane = 'L4' and query_id = 't19-acc'`);
-  check('v_bk_overlap L4 compares people: 1 shared of 3 -> 0.33', num(ov4.jaccard) === 0.33 && Number(ov4.both_n) === 1, ov4);
+  check('v_bk_overlap L4 compares company_match + person key (different slugs and company ids): 1 shared of 3 -> 0.33',
+    num(ov4.jaccard) === 0.33 && Number(ov4.both_n) === 1, ov4);
+  const qn = await one(`select bk_queue_name_ambiguous() as n`), qn2 = await one(`select bk_queue_name_ambiguous() as n`);
+  const lq4 = await one(`select v.blind_code, v.facts from v_bk_label_queue v where v.lane = 'L4'`);
+  check('ambiguous L4 names go to the label queue once (only the initial), with the person name and a check against the golden contact',
+    qn.n === 1 && qn2.n === 0 && lq4?.facts?.person_name === 'G. Second' && /golden contact Gil Second/.test(lq4?.facts?.check || ''), { qn, qn2, lq4 });
+  await save({ blind_code: lq4.blind_code, correct: true, stale: false });
+  const qa4b = Object.fromEntries((await q(`select * from v_bk_quality where lane = 'L4'`)).map(r => [r.arm, r]));
+  check('a human label that confirms the ambiguous name turns it into a hit (Apify hit@1 1.0)',
+    num(qa4b.apify_people.hit_at_1) === 1 && num(qa4b.apify_people.hit_at_3) === 1 && num(qa4b.tapline_people.hit_at_1) === 0, qa4b);
+  await q(`delete from bk_labels where item_id in (select item_id from bk_items where lane = 'L4')`);
 
   // ---------- L5 golden quality --------------------------------------------------------------
   await q(`insert into bk_golden (lane, key, truth, source) values

@@ -26,7 +26,7 @@ insert into bk_golden (lane, key, truth, source)
 select 'L4', lower(regexp_replace(a.linkedin_url, '^.*linkedin\.com/company/([^/?#]+).*$', '\1')),
        jsonb_build_object('account_id', a.account_id, 'people', jsonb_agg(jsonb_build_object(
          'slug', lower(regexp_replace(c.linkedin_url, '^.*linkedin\.com/in/([^/?#]+).*$', '\1')),
-         'title', c.title, 'status', c.status))),
+         'title', c.title, 'status', c.status, 'full_name', c.full_name))),
        'contacts'
 from accounts a join contacts c on c.account_id = a.account_id
 where a.linkedin_url ~* 'linkedin\.com/company/' and c.linkedin_url ~* 'linkedin\.com/in/'

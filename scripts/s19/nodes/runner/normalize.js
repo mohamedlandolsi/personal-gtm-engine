@@ -59,7 +59,7 @@ const emit = (r, x) => {
   const row = {
     call_id: Number(r.call_id), run_id: run.run_id, lane: run.lane, provider: r.provider, arm,
     query_id: s(x.query_id !== undefined ? x.query_id : r.query_id), entity_key: x.entity_key,
-    company_name: s(x.company_name), company_li: s(x.company_li), company_domain: s(x.company_domain),
+    company_name: s(x.company_name), company_li: s(x.company_li), company_domain: s(x.company_domain), company_match: s(x.company_match),
     employee_count: x.employee_count === undefined || x.employee_count === null ? null : intOf(x.employee_count),
     country: s(x.country), industry: s(x.industry), title: s(x.title) ? s(x.title).slice(0, 300) : null,
     person_name: s(x.person_name), posted_at: x.posted_at || null, source_url: s(x.source_url), fields
@@ -260,7 +260,8 @@ if (run.lane === 'L4') {
   const slugs = inputs.map(i => String(i.key).toLowerCase());
   const rankPerAcct = {};
   const fold4 = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const mname = {}; for (const i of inputs) mname[String(i.key).toLowerCase()] = fold4((i.params && i.params.match_name) || i.name || '');
+  const mname = {}, mraw = {};
+  for (const i of inputs) { const k = String(i.key).toLowerCase(); mraw[k] = (i.params && i.params.match_name) || i.name || null; mname[k] = fold4(mraw[k] || ''); }
   const atCo = (acct, orgs) => !!acct && orgs.some(o => o.slug === acct || (!!mname[acct] && (' ' + fold4(o.name) + ' ').includes(' ' + mname[acct] + ' ')));
   for (const r of rows.filter(x => x.target !== '/v1/brave-search/search')) {
     const p = r.item, pf = personFields(p);
@@ -275,7 +276,7 @@ if (run.lane === 'L4') {
       rankPerAcct[acct] = (rankPerAcct[acct] || 0) + 1;
       rank = rankPerAcct[acct];
     }
-    emit(r, { entity_key: slug ? 'in:' + slug : null, query_id: acct, company_li: pf.company_li || acct, person_name: pf.person_name,
+    emit(r, { entity_key: slug ? 'in:' + slug : null, query_id: acct, company_li: pf.company_li || acct, company_match: acct ? mraw[acct] : null, person_name: pf.person_name,
       title: pf.title, company_name: pf.company_name, company_domain: pf.company_domain,
       source_url: slug ? 'https://www.linkedin.com/in/' + slug + '/' : null,
       fields: { rank, title_source: pf.title_source, headline: pick(p.headline), location: pf.location, at_company: atCo(acct, pf.orgs) } });

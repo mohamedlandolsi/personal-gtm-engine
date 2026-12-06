@@ -3529,8 +3529,9 @@ where l.result = 'routed:job_opening';
 --   bk_golden, bk_labels, bk_promoted, bk_budget, bk_prices, bk_country_tz
 --   bk_guard(), bk_sample_for_labels(), bk_queue_golden_disagreements(), bk_save_label(), bk_strip_person(),
 --   bk_purge_person_raw()
+--   bk_queue_name_ambiguous()
 --   helpers bk_norm_domain(), bk_norm_name(), bk_norm_url(), bk_size_band(), bk_place(),
---     bk_country_norm(), bk_title_strength(), bk_same_company()
+--     bk_country_norm(), bk_title_strength(), bk_same_company(), bk_person_key(), bk_person_ambiguous()
 --   views v_bk_budget, v_bk_inputs, v_bk_arm_stats, v_bk_overlap, v_bk_fill, v_bk_pregate,
 --     v_bk_quality, v_bk_downstream, v_bk_scorecard, v_bk_label_queue
 -- Golden sets are filled by db/s19_golden.sql (code only; the rows never enter the repo).
@@ -3624,6 +3625,9 @@ create table if not exists bk_items (
   unique (run_id, arm, entity_key)
 );
 create index if not exists bk_items_company_idx on bk_items (lane, company_li);
+-- L4: the cleaned company name the people search used (match_name). Overlap keys on it, not on the
+-- provider's company id, which differs between arms (slug on one, numeric id on the other).
+alter table bk_items add column if not exists company_match text;
 
 create table if not exists bk_golden (
   lane   text not null,
@@ -3794,6 +3798,34 @@ language sql immutable as $$
     '\m(inc|ltd|llc|gmbh|ag|bv|nv|sas|sarl|sa|ab|as|aps|oy|srl|spa|plc|corp|co|limited|group|hq|and|the)\M', ' ', 'g')), ' ', ''), '')
 $$;
 
+-- Person name for matching (L4): text before the first comma, bracketed parts dropped, lowercase, accents
+-- folded, honorifics and credentials dropped; first token + last token, so middle names do not count.
+-- Null when fewer than two tokens remain.
+create or replace function bk_person_key(t text) returns text
+language sql immutable as $$
+  with w as (
+    select x, n from unnest(regexp_split_to_array(
+      replace(replace(replace(translate(lower(split_part(regexp_replace(coalesce(t, ''), '\([^)]*\)', ' ', 'g'), ',', 1)),
+        'àáâãäåāăąçćčďđèéêëēėęěìíîïīįıłñńňòóôõöøōőŕřśšşșťţțùúûüūůűųýÿźżž',
+        'aaaaaaaaacccddeeeeeeeeiiiiiiilnnnoooooooorrsssstttuuuuuuuuyyzzz'),
+        'ß', 'ss'), 'æ', 'ae'), 'œ', 'oe'),
+      '[^a-z]+')) with ordinality u(x, n)
+    where x <> '' and x not in ('jr','sr','ii','iii','iv','phd','mba','md','dr','mr','mrs','ms','prof','cpa','msc','bsc')
+  )
+  select case when count(*) >= 2 then (array_agg(x order by n))[1] || ' ' || (array_agg(x order by n desc))[1] end from w
+$$;
+
+-- Two person keys that are not equal but could be the same person (L4 label queue): same last name with a
+-- different first name or an initial, or same first name with a last-name initial.
+create or replace function bk_person_ambiguous(a text, b text) returns boolean
+language sql immutable as $$
+  select coalesce(a <> b and (
+    split_part(a, ' ', 2) = split_part(b, ' ', 2)
+    or (split_part(a, ' ', 1) = split_part(b, ' ', 1)
+        and least(length(split_part(a, ' ', 2)), length(split_part(b, ' ', 2))) = 1
+        and left(split_part(a, ' ', 2), 1) = left(split_part(b, ' ', 2), 1))), false)
+$$;
+
 -- URL for comparison: no scheme, www., query, fragment or trailing slash.
 create or replace function bk_norm_url(t text) returns text
 language sql immutable as $$
@@ -3906,11 +3938,13 @@ select c.lane, c.arm, c.provider,
 from c left join u on u.lane = c.lane and u.arm = c.arm
 group by c.lane, c.arm, c.provider;
 
--- Overlap per lane and query (H2): L1 on companies, L4 on people. Provider level (both arms of a provider together).
+-- Overlap per lane and query (H2): L1 on companies, L4 on people (company_match + person key, so both arms
+-- compare the same thing whatever profile id they return). Provider level (both arms of a provider together).
 create or replace view v_bk_overlap as
 with s as (
   select distinct i.lane, i.query_id, i.provider,
-         case when i.lane = 'L4' then i.entity_key else coalesce(i.company_li, i.entity_key) end as k
+         case when i.lane = 'L4' then coalesce(lower(i.company_match), i.query_id) || '|' || coalesce(bk_person_key(i.person_name), i.entity_key)
+              else coalesce(i.company_li, i.entity_key) end as k
   from bk_items i join bk_runs r on r.run_id = i.run_id
   where r.kind = 'main' and i.lane in ('L1','L4')
 ), t as (select * from s where provider = 'tapline'),
@@ -4024,7 +4058,7 @@ with mi as (
   left join l2i i on i.arm = a.arm and i.entity_key = 'co:' || g.key
   group by a.arm
 ), l4p as (     -- position of each person an arm returned for an account (fields.rank, then insert order)
-  select i.arm, coalesce(i.query_id, i.company_li) as acct, substr(i.entity_key, 4) as slug,
+  select i.arm, i.item_id, coalesce(i.query_id, i.company_li) as acct, bk_person_key(i.person_name) as pk,
          row_number() over (partition by i.arm, coalesce(i.query_id, i.company_li)
                             order by case when i.fields->>'rank' ~ '^\d+$' then (i.fields->>'rank')::int end nulls last, i.item_id) as pos
   from mi i where i.lane = 'L4' and i.entity_key like 'in:%'
@@ -4038,8 +4072,12 @@ with mi as (
            max(case when p.pos <= 3 and t.status = 'used_in_outreach' then 1 else 0 end) as hit3,
            max(case when p.pos = 1 and t.status = 'rejected' then 1 else 0 end) as rej1
     from l4p p
-    join (select x->>'slug' as slug, x->>'status' as status from jsonb_array_elements(g.truth->'people') x) t
-      on t.slug = p.slug
+    -- a hit is the same person key as a golden contact at that account; an ambiguous name counts only
+    -- once a human label confirms it (bk_queue_name_ambiguous queues those)
+    join (select bk_person_key(x->>'full_name') as gk, x->>'status' as status from jsonb_array_elements(g.truth->'people') x) t
+      on p.pk = t.gk
+         or (bk_person_ambiguous(p.pk, t.gk)
+             and exists (select 1 from bk_labels lb where lb.item_id = p.item_id and lb.labeled_by = 'mohamed' and lb.correct and not coalesce(lb.stale, false)))
     where p.arm = a.arm and p.acct = g.key
   ) h on true
   group by a.arm
@@ -4279,10 +4317,20 @@ select l.blind_code, i.lane, i.company_name, i.company_domain, i.employee_count,
        jsonb_strip_nulls(jsonb_build_object(
          'description', left(i.fields->>'description', 600),
          'location',    i.fields->>'location',
-         'publisher',   i.fields->>'publisher')) as facts,
+         'publisher',   i.fields->>'publisher',
+         'person_name', i.person_name,
+         'headline',    i.fields->>'headline',
+         'check',       case when amb.golden is not null then 'Same person as golden contact ' || amb.golden
+                             || ' at this account? correct = yes' end)) as facts,
        l.correct, l.relevant, l.stale, l.masked, l.note, l.labeled_by, l.labeled_at,
        l.prelabel
 from bk_labels l join bk_items i on i.item_id = l.item_id
+left join lateral (
+  select string_agg(x->>'full_name', ' / ') as golden
+  from bk_golden g cross join jsonb_array_elements(g.truth->'people') x
+  where i.lane = 'L4' and g.lane = 'L4' and g.key = coalesce(i.query_id, i.company_li)
+    and bk_person_ambiguous(bk_person_key(i.person_name), bk_person_key(x->>'full_name'))
+) amb on true
 order by l.blind_code;
 
 -- 5. Functions ---------------------------------------------------------------
@@ -4364,6 +4412,30 @@ language sql as $$
     insert into bk_labels (item_id, blind_code)
     select item_id, substr(md5(item_id::text || clock_timestamp()::text), 1, 8)
     from cand cross join per where rn <= per.k
+    returning 1
+  )
+  select count(*)::int from ins;
+$$;
+
+-- L4 ambiguous names to the blind label queue: an item whose person key is not equal to any golden contact at
+-- its account but is ambiguous with one (same last name, different first name or an initial). p_kind 'main'
+-- for scored runs. Returns the number of items queued.
+create or replace function bk_queue_name_ambiguous(p_kind text default 'main') returns int
+language sql as $$
+  with cand as (
+    select i.item_id
+    from bk_items i
+    join bk_runs r on r.run_id = i.run_id and r.kind = p_kind
+    join bk_golden g on g.lane = 'L4' and g.key = coalesce(i.query_id, i.company_li)
+    where i.lane = 'L4'
+      and not exists (select 1 from bk_labels l where l.item_id = i.item_id)
+      and not exists (select 1 from jsonb_array_elements(g.truth->'people') x
+                      where bk_person_key(x->>'full_name') = bk_person_key(i.person_name))
+      and exists (select 1 from jsonb_array_elements(g.truth->'people') x
+                  where bk_person_ambiguous(bk_person_key(i.person_name), bk_person_key(x->>'full_name')))
+  ), ins as (
+    insert into bk_labels (item_id, blind_code)
+    select item_id, substr(md5(item_id::text || clock_timestamp()::text), 1, 8) from cand
     returning 1
   )
   select count(*)::int from ins;
