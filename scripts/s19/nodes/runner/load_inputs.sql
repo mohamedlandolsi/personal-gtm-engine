@@ -54,8 +54,16 @@ src as (
                                       'specialties', coalesce(x.specs, '[]'::jsonb), 'industry', x.ind, 'domain', x.dom),
                    x.grp, x.ord
     from l3x x
-  union all select 'L4', g.key, a.company_name, null::jsonb, 0, g.key
-    from bk_golden g left join accounts a on a.account_id = g.truth->>'account_id' where g.lane = 'L4'
+  -- L4 (ADR-149, set after the pilot): match_name = account name with a bare domain cut to its root and a legal suffix dropped;
+  -- the Brave query is the quoted match_name only (role words made Brave ignore the name), roles rank inside the gated results.
+  union all select 'L4', g.key, a.company_name,
+                   jsonb_build_object('match_name', m.mn, 'domain', lower(a.domain),
+                                      'people_query', 'site:www.linkedin.com/in "' || m.mn || '"'), 0, g.key
+    from bk_golden g left join accounts a on a.account_id = g.truth->>'account_id'
+    cross join lateral (select trim(regexp_replace(
+                          regexp_replace(trim(a.company_name), '^(https?://)?(www\.)?([a-z0-9-]+)\.[a-z]{2,}(\.[a-z]{2,})?/?$', '\3', 'i'),
+                          '[[:space:],]+(ab|gmbh|ag|inc|llc|ltd|limited|plc|sl|sa|sas|srl|bv|oy|as|aps|kg|corp)\.?$', '', 'i')) as mn) m
+    where g.lane = 'L4'
   union all select 'L5', g.key, null, null::jsonb, 0, g.key from bk_golden g where g.lane = 'L5')
 select s.key, s.name, s.params from src s cross join p
 where s.lane = p.lane and (s.lane not in ('L3', 'L4') or s.name is not null)

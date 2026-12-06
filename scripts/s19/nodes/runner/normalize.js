@@ -55,7 +55,7 @@ const emit = (r, x) => {
   if (!arms.has(arm)) return;
   if (!x.entity_key) { skipped++; return; }
   const fields = {};
-  for (const [k, v] of Object.entries(x.fields || {})) if (v !== null && v !== undefined && v !== '' && (v !== false || k === 'filter_pass')) fields[k] = v;
+  for (const [k, v] of Object.entries(x.fields || {})) if (v !== null && v !== undefined && v !== '' && (v !== false || k === 'filter_pass' || k === 'at_company')) fields[k] = v;
   const row = {
     call_id: Number(r.call_id), run_id: run.run_id, lane: run.lane, provider: r.provider, arm,
     query_id: s(x.query_id !== undefined ? x.query_id : r.query_id), entity_key: x.entity_key,
@@ -91,20 +91,26 @@ const companyFields = c => {
   };
 };
 // A person payload (Tapline /linkedin/profile, harvestapi profile and employee rows).
+// Tapline's profile gives schema.org experience rows: { '@type': 'Organization', name: company, url, member: { title, startDate, endDate } }.
+const mem = e => (e && e.member && typeof e.member === 'object' ? e.member : {});
+const isOrg = e => !!e && e['@type'] === 'Organization';
 const personFields = p => {
   const exp = arr(p.experience) || arr(p.experiences) || arr(p.jobs) || arr(p.positions) || arr(p.currentPosition) || arr(p.currentPositions) || [];
-  const cur = exp.find(e => e && !pick(e.endDate && (typeof e.endDate === 'object' ? e.endDate.text || e.endDate.year : e.endDate), e.end_date, e.end, e.ends_at)
+  const cur = exp.find(e => e && !pick(e.endDate && (typeof e.endDate === 'object' ? e.endDate.text || e.endDate.year : e.endDate), e.end_date, e.end, e.ends_at, mem(e).endDate)
                           || /present/i.test(String(e && (e.dateRange || e.date_range || e.duration || (e.endDate && e.endDate.text)) || ''))) || exp[0] || {};
-  const jobTitle = pick(cur.title, cur.position, cur.jobTitle, cur.job_title, p.jobTitle, p.job_title);
+  const jobTitle = pick(cur.title, cur.position, cur.jobTitle, cur.job_title, mem(cur).title, p.jobTitle, p.job_title);
   return {
     person_name: pick(p.name, p.fullName, p.full_name, [p.firstName || p.first_name, p.lastName || p.last_name].filter(Boolean).join(' ')),
     title: jobTitle || pick(p.headline, p.title),
     title_source: jobTitle ? 'position' : (pick(p.headline, p.title) ? 'headline' : null),
-    company_name: pick(cur.companyName, cur.company_name, typeof cur.company === 'string' ? cur.company : nameOf(cur.company),
+    company_name: pick(cur.companyName, cur.company_name, typeof cur.company === 'string' ? cur.company : nameOf(cur.company), isOrg(cur) ? cur.name : null,
                        p.companyName, p.company_name, nameOf(p.currentCompany), nameOf(p.company)),
-    company_li: slugCo(pick(cur.companyLinkedinUrl, cur.companyUrl, cur.company_url, cur.company && cur.company.url, cur.company && cur.company.linkedinUrl)),
+    company_li: slugCo(pick(cur.companyLinkedinUrl, cur.companyUrl, cur.company_url, cur.company && cur.company.url, cur.company && cur.company.linkedinUrl, isOrg(cur) ? cur.url : null)),
     company_domain: host(pick(cur.companyWebsite, cur.company && cur.company.website)),
-    location: pick(nameOf(p.location), p.locationName, p.geo && p.geo.full)
+    location: pick(nameOf(p.location), p.locationName, p.geo && p.geo.full),
+    // every employer on the profile (name, company slug), for the L4 at_company check
+    orgs: exp.map(e => ({ name: pick(e.companyName, e.company_name, typeof e.company === 'string' ? e.company : nameOf(e.company), isOrg(e) ? e.name : null),
+                          slug: slugCo(pick(e.companyLinkedinUrl, e.companyUrl, e.company_url, e.company && e.company.url, isOrg(e) ? e.url : null)) }))
   };
 };
 // A job posting (all 4 L1 arms). companyMap: slug -> { item, cached } (cached = page reused from an earlier round).
@@ -253,6 +259,9 @@ if (run.lane === 'L4') {
   }
   const slugs = inputs.map(i => String(i.key).toLowerCase());
   const rankPerAcct = {};
+  const fold4 = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const mname = {}; for (const i of inputs) mname[String(i.key).toLowerCase()] = fold4((i.params && i.params.match_name) || i.name || '');
+  const atCo = (acct, orgs) => !!acct && orgs.some(o => o.slug === acct || (!!mname[acct] && (' ' + fold4(o.name) + ' ').includes(' ' + mname[acct] + ' ')));
   for (const r of rows.filter(x => x.target !== '/v1/brave-search/search')) {
     const p = r.item, pf = personFields(p);
     let acct = r.query_id, slug, rank;
@@ -269,7 +278,7 @@ if (run.lane === 'L4') {
     emit(r, { entity_key: slug ? 'in:' + slug : null, query_id: acct, company_li: pf.company_li || acct, person_name: pf.person_name,
       title: pf.title, company_name: pf.company_name, company_domain: pf.company_domain,
       source_url: slug ? 'https://www.linkedin.com/in/' + slug + '/' : null,
-      fields: { rank, title_source: pf.title_source, headline: pick(p.headline), location: pf.location } });
+      fields: { rank, title_source: pf.title_source, headline: pick(p.headline), location: pf.location, at_company: atCo(acct, pf.orgs) } });
   }
 }
 

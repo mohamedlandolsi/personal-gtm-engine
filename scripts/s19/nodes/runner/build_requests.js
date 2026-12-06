@@ -60,7 +60,7 @@ if (run.lane === 'L4') {
     { companies: inputs.map(i => li(i.key)), companyBatchMode: 'all_at_once', seniorityLevelIds: ['310', '320', '300', '220'],
       profileScraperMode: 'Short ($4 per 1k)', maxItems }, maxItems * 0.004 + 0.04, maxItems, true));
   if (has('tapline_people')) for (const i of inputs.filter(x => x.name)) specs.push(tap('tapline_people', i.key, '/v1/brave-search/search',
-    { query: 'site:www.linkedin.com/in "' + i.name + '" (founder OR CEO OR "head of sales" OR revops)' }, 5, 1, true));
+    { query: (i.params && i.params.people_query) || 'site:www.linkedin.com/in "' + i.name + '"' }, 5, 1, true));
 }
 if (run.lane === 'L5') {
   const n = inputs.length;
