@@ -38,6 +38,24 @@
   },
   {
     "workflow": "hwgNCxvSN356wiVp",
+    "node": "Insert Run",
+    "param": "query",
+    "file": "runner/insert_run.sql"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Insert Run",
+    "param": "options.queryReplacement",
+    "value": "={{ [ $(\"Set Run\").first().json.run_id, $(\"Set Run\").first().json.lane, String($(\"Set Run\").first().json.round), $(\"Set Run\").first().json.arms, $(\"Set Run\").first().json.kind, JSON.stringify({ inputs: $(\"Load Inputs\").all().map(i => i.json.key).filter(k => k), settings: $(\"Set Run\").first().json, specs: $(\"Build Requests\").all().length, tapline_before: $(\"Tapline Credits Before\").first().json.total_credits_remaining ?? null, apify_before: (($(\"Apify Limits Before\").first().json.data || {}).current || {}).monthlyUsageUsd ?? null, started_at: $now.toISO() }) ] }}"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
+    "node": "Release Specs",
+    "param": "jsCode",
+    "file": "runner/release_specs.js"
+  },
+  {
+    "workflow": "hwgNCxvSN356wiVp",
     "node": "Load Stage Raw",
     "param": "query",
     "file": "runner/load_stage_raw.sql"

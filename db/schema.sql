@@ -3628,6 +3628,9 @@ create index if not exists bk_items_company_idx on bk_items (lane, company_li);
 -- L4: the cleaned company name the people search used (match_name). Overlap keys on it, not on the
 -- provider's company id, which differs between arms (slug on one, numeric id on the other).
 alter table bk_items add column if not exists company_match text;
+-- A resumed run re-calls a query whose first calls were cut off by a crash; the old calls are marked superseded.
+-- Evaluation views and the runner skip them; the budget guard and v_bk_budget still count them (the spend was real).
+alter table bk_calls add column if not exists superseded boolean not null default false;
 
 create table if not exists bk_golden (
   lane   text not null,
@@ -3912,7 +3915,7 @@ where r.kind = 'main';
 
 create or replace view v_bk_arm_stats as
 with c as (
-  select c.* from bk_calls c join bk_runs r on r.run_id = c.run_id where r.kind = 'main'
+  select c.* from bk_calls c join bk_runs r on r.run_id = c.run_id where r.kind = 'main' and not c.superseded
 ), u as (
   select i.lane, i.arm, count(distinct i.entity_key) as uniq_entities,
          -- round 2 reuses round 1 company pages: each reused look-up is a credit not spent (fields.company_cached)
@@ -4188,7 +4191,7 @@ with w (lane, w_quality, w_yield, w_cost, w_fill, w_rel) as (values
   select c.lane, c.arm, sum(c.credits) + coalesce(max(rl.n), 0) as credits, sum(c.usd_actual) as usd_apify
   from bk_calls c join bk_runs r on r.run_id = c.run_id
   left join rl on rl.lane = c.lane and rl.arm = c.arm
-  where r.kind = 'main'
+  where r.kind = 'main' and not c.superseded
   group by c.lane, c.arm
 ), arms as (
   select distinct lane, provider, arm from mi

@@ -271,6 +271,17 @@ try {
     num(stD.credits) === 8 && Number(stD.reused_lookups) === 1 && num(stD.credits_nocache) === 9, stD);
   const scD = await one(`select usd_list from v_bk_scorecard where lane = 'L1' and arm = 'tapline_details'`);
   check('v_bk_scorecard prices tapline_details at the no-cache credits (9 x 0.00039 = 0.00351)', num(scD.usd_list) === 0.00351, scD);
+  // a superseded call (a resumed run called that query again) is left out of cost and call stats, kept in the budget
+  const bud0 = await one(`select spent from v_bk_budget where provider = 'tapline'`);
+  const cSup = await call({ run: 't19-L1', qid: 'L1-Q03', lane: 'L1', provider: 'tapline', arm: 'tapline_details', credits: 50, items: 2 });
+  await q(`update bk_calls set superseded = true where call_id = $1`, [cSup]);
+  const stS = await one(`select calls, credits, credits_nocache from v_bk_arm_stats where lane = 'L1' and arm = 'tapline_details'`);
+  const scS = await one(`select usd_list from v_bk_scorecard where lane = 'L1' and arm = 'tapline_details'`);
+  const bud1 = await one(`select spent from v_bk_budget where provider = 'tapline'`);
+  check('superseded calls: v_bk_arm_stats and v_bk_scorecard ignore them (8 credits, 9 no-cache), v_bk_budget still counts them (+50)',
+    num(stS.credits) === 8 && num(stS.credits_nocache) === 9 && num(scS.usd_list) === 0.00351 && num(bud1.spent) - num(bud0.spent) === 50,
+    { stS, scS, bud0, bud1 });
+  await q(`delete from bk_calls where call_id = $1`, [cSup]);
   await q(`delete from bk_items where call_id = $1`, [cR2]);
   await q(`delete from bk_calls where call_id = $1`, [cR2]);
   check('v_bk_fill: tapline_details 3 rows, domain 100%, description 33.3%, follow-up 33.3%, avg fill 0.8',

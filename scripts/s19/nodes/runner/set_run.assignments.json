@@ -50,19 +50,25 @@
   {
     "id": "r9",
     "name": "run_id",
-    "value": "={{ \"bk-\" + $now.toFormat(\"yyyyMMdd\") + \"-\" + $json.lane + \"-r\" + (Number($json.round) || 1) + ($json.kind === \"main\" ? \"\" : \"-pilot\") + ($json.run_suffix ? \"-\" + $json.run_suffix : \"\") }}",
+    "value": "={{ String($json.resume_run || \"\").trim() || (\"bk-\" + $now.toFormat(\"yyyyMMdd\") + \"-\" + $json.lane + \"-r\" + (Number($json.round) || 1) + ($json.kind === \"main\" ? \"\" : \"-pilot\") + ($json.run_suffix ? \"-\" + $json.run_suffix : \"\")) }}",
     "type": "string"
   },
   {
     "id": "r10",
     "name": "started_day",
-    "value": "={{ $now.toFormat(\"yyyy-MM-dd\") }}",
+    "value": "={{ String($json.resume_run || \"\").trim() ? String($json.resume_run).trim().replace(/^bk-(\\d{4})(\\d{2})(\\d{2})-.*$/, \"$1-$2-$3\") : $now.toFormat(\"yyyy-MM-dd\") }}",
     "type": "string"
   },
   {
     "id": "r11",
     "name": "input_override",
     "value": "={{ String($json.input_override || \"\").trim() }}",
+    "type": "string"
+  },
+  {
+    "id": "r12",
+    "name": "resume_run",
+    "value": "={{ String($json.resume_run || \"\").trim() }}",
     "type": "string"
   }
 ]

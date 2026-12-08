@@ -1,5 +1,17 @@
 -- Close the run: status, balances after, ledger totals and both reconciliations (plan section 11 checks 1 and 2).
 -- Apify: unrounded; apify_unattributed = meter delta minus logged run charges (per lane it must stay within $0.001).
+-- A resumed run (summary.resumes, see Insert Run) reconciles its last segment: balances from that resume's opening
+-- readings, logged = calls since then; the *_total keys keep the whole run. calls, calls_failed and the no-cache
+-- figure skip superseded calls (a query the resume called again); superseded_* keeps what they cost. A resumed
+-- round 1 run records round2_due_at = 72 h after this finish, next to the original started_at.
+with seg as (
+  select run_id, (summary ? 'resumes') as resumed,
+         coalesce(summary->'resumes'->-1->>'tapline_before', summary->>'tapline_before')::numeric as tap0,
+         coalesce(summary->'resumes'->-1->>'apify_before', summary->>'apify_before')::numeric as apf0,
+         coalesce((summary->'resumes'->-1->>'tapline_logged_before')::numeric, 0) as tap_prior,
+         coalesce((summary->'resumes'->-1->>'apify_logged_before')::numeric, 0) as apf_prior
+  from bk_runs where run_id = $1
+)
 update bk_runs r set
   finished_at = now(),
   status = case when $2 = '' then 'done' when $2 like '%bk_guard%' then 'stopped_budget' else 'failed' end,
@@ -19,20 +31,30 @@ update bk_runs r set
                                  order by p.finished_at desc limit 1),
     'tapline_after', nullif($3, '')::numeric,
     'apify_after', nullif($4, '')::numeric,
-    'tapline_logged', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id),
-    'apify_logged', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id),
-    'tapline_delta', (r.summary->>'tapline_before')::numeric - nullif($3, '')::numeric,
-    'apify_delta', nullif($4, '')::numeric - (r.summary->>'apify_before')::numeric,
-    'apify_unattributed', (nullif($4, '')::numeric - (r.summary->>'apify_before')::numeric)
-                          - (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id),
+    'tapline_logged', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id) - seg.tap_prior,
+    'apify_logged', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id) - seg.apf_prior,
+    'tapline_delta', seg.tap0 - nullif($3, '')::numeric,
+    'apify_delta', nullif($4, '')::numeric - seg.apf0,
+    'apify_unattributed', (nullif($4, '')::numeric - seg.apf0)
+                          - ((select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id) - seg.apf_prior),
     -- round 2 reuses earlier company pages: each reused look-up would have cost 1 credit; scoring uses the no-cache figure
     'tapline_reused_lookups', (select count(distinct company_li) from bk_items
                                where run_id = r.run_id and fields->>'company_cached' = 'true'),
-    'tapline_credits_nocache_equiv', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id)
+    'tapline_credits_nocache_equiv', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id and not superseded)
                                      + (select count(distinct company_li) from bk_items
                                         where run_id = r.run_id and fields->>'company_cached' = 'true'),
-    'calls', (select count(*) from bk_calls where run_id = r.run_id),
-    'calls_failed', (select count(*) from bk_calls where run_id = r.run_id and not ok),
+    'calls', (select count(*) from bk_calls where run_id = r.run_id and not superseded),
+    'calls_failed', (select count(*) from bk_calls where run_id = r.run_id and not ok and not superseded),
     'items', (select count(*) from bk_items where run_id = r.run_id))
-where r.run_id = $1
+    || case when seg.resumed then jsonb_build_object(
+         'tapline_logged_total', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id),
+         'apify_logged_total', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id),
+         'superseded_calls', (select count(*) from bk_calls where run_id = r.run_id and superseded),
+         'superseded_credits', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id and superseded),
+         'superseded_usd', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id and superseded),
+         'first_started_at', r.started_at,
+         'resume_finished_at', now(),
+         'round2_due_at', case when r.round = 1 then now() + interval '72 hours' end) else '{}'::jsonb end
+from seg
+where r.run_id = seg.run_id
 returning r.run_id, r.status, r.summary
