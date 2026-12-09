@@ -1,15 +1,16 @@
 -- Close the run: status, balances after, ledger totals and both reconciliations (plan section 11 checks 1 and 2).
 -- Apify: unrounded; apify_unattributed = meter delta minus logged run charges (per lane it must stay within $0.001).
 -- A resumed run (summary.resumes, see Insert Run) reconciles its last segment: balances from that resume's opening
--- readings, logged = calls since then; the *_total keys keep the whole run. calls, calls_failed and the no-cache
--- figure skip superseded calls (a query the resume called again); superseded_* keeps what they cost. A resumed
--- round 1 run records round2_due_at = 72 h after this finish, next to the original started_at.
+-- readings, logged = calls made since that resume (by called_at, so Update Cost re-pricing earlier Apify runs does not
+-- move the segment); the *_total keys keep the whole run. resume_gap_final recomputes the crash gap with those final
+-- earlier prices. calls, calls_failed and the no-cache figure skip superseded calls (a query the resume called again);
+-- superseded_* keeps what they cost. A resumed round 1 run records round2_due_at = 72 h after this finish, next to the
+-- original started_at.
 with seg as (
   select run_id, (summary ? 'resumes') as resumed,
          coalesce(summary->'resumes'->-1->>'tapline_before', summary->>'tapline_before')::numeric as tap0,
          coalesce(summary->'resumes'->-1->>'apify_before', summary->>'apify_before')::numeric as apf0,
-         coalesce((summary->'resumes'->-1->>'tapline_logged_before')::numeric, 0) as tap_prior,
-         coalesce((summary->'resumes'->-1->>'apify_logged_before')::numeric, 0) as apf_prior
+         coalesce((summary->'resumes'->-1->>'resumed_at')::timestamptz, '-infinity'::timestamptz) as t0
   from bk_runs where run_id = $1
 )
 update bk_runs r set
@@ -31,12 +32,12 @@ update bk_runs r set
                                  order by p.finished_at desc limit 1),
     'tapline_after', nullif($3, '')::numeric,
     'apify_after', nullif($4, '')::numeric,
-    'tapline_logged', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id) - seg.tap_prior,
-    'apify_logged', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id) - seg.apf_prior,
+    'tapline_logged', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id and called_at >= seg.t0),
+    'apify_logged', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id and called_at >= seg.t0),
     'tapline_delta', seg.tap0 - nullif($3, '')::numeric,
     'apify_delta', nullif($4, '')::numeric - seg.apf0,
     'apify_unattributed', (nullif($4, '')::numeric - seg.apf0)
-                          - ((select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id) - seg.apf_prior),
+                          - (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id and called_at >= seg.t0),
     -- round 2 reuses earlier company pages: each reused look-up would have cost 1 credit; scoring uses the no-cache figure
     'tapline_reused_lookups', (select count(distinct company_li) from bk_items
                                where run_id = r.run_id and fields->>'company_cached' = 'true'),
@@ -52,6 +53,11 @@ update bk_runs r set
          'superseded_calls', (select count(*) from bk_calls where run_id = r.run_id and superseded),
          'superseded_credits', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id and superseded),
          'superseded_usd', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id and superseded),
+         'resume_gap_final', jsonb_build_object(
+           'tapline', (r.summary->>'tapline_before')::numeric - seg.tap0
+                      - (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id and called_at < seg.t0),
+           'apify', seg.apf0 - (r.summary->>'apify_before')::numeric
+                    - (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id and called_at < seg.t0)),
          'first_started_at', r.started_at,
          'resume_finished_at', now(),
          'round2_due_at', case when r.round = 1 then now() + interval '72 hours' end) else '{}'::jsonb end
