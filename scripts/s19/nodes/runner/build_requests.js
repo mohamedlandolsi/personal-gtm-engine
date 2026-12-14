@@ -1,5 +1,5 @@
 // Build Requests: one spec per input x arm (plan 7.5). L1: odd query ids call Tapline first, even ids Apify first.
-// Apify batch arms (L2 to L5) are one run for all inputs. Throws when the lane has no inputs (nothing is written).
+// Apify batch arms: L2 and L3 are one run for all inputs; L4 and L5 run in batches (free-plan item caps). Throws when the lane has no inputs (nothing is written).
 const run = $('Set Run').first().json;
 const inputs = $('Load Inputs').all().map(i => i.json).filter(r => r && r.key);
 if (!inputs.length) throw new Error('No inputs for lane ' + run.lane + ' (kind ' + run.kind + '). L2 needs L1 items, L3 needs an L2 run of the same kind.');
@@ -55,17 +55,29 @@ if (run.lane === 'L3') {
   // tapline_posts makes no call: Normalize reads the L2 company payloads.
 }
 if (run.lane === 'L4') {
-  const maxItems = Math.max(3, inputs.length * 3);
-  if (has('apify_people')) specs.push(apf('apify_people', '', 'harvestapi~linkedin-company-employees',
-    { companies: inputs.map(i => li(i.key)), companyBatchMode: 'all_at_once', seniorityLevelIds: ['310', '320', '300', '220'],
-      profileScraperMode: 'Short ($4 per 1k)', maxItems }, maxItems * 0.004 + 0.04, maxItems, true));
+  // apify_people: on the free plan the actor stops at 25 items per run and takes at most 20 companies in all_at_once
+  // (it advises 10 for accurate search); one 25-company run returned 0 items (Dec 9). So the accounts go round-robin into
+  // batches of at most 8 companies, 3 items per company, one run and one bk_calls row per batch (query_id b1, b2...).
+  const nb = Math.max(1, Math.ceil(inputs.length / 8));
+  if (has('apify_people')) for (let b = 0; b < nb; b++) {
+    const part = inputs.filter((_, idx) => idx % nb === b);
+    const maxItems = Math.min(25, Math.max(3, part.length * 3));
+    specs.push(apf('apify_people', 'b' + (b + 1), 'harvestapi~linkedin-company-employees',
+      { companies: part.map(i => li(i.key)), companyBatchMode: 'all_at_once', seniorityLevelIds: ['310', '320', '300', '220'],
+        profileScraperMode: 'Short ($4 per 1k)', maxItems }, maxItems * 0.004 + 0.04, maxItems, true));
+  }
   if (has('tapline_people')) for (const i of inputs.filter(x => x.name)) specs.push(tap('tapline_people', i.key, '/v1/brave-search/search',
     { query: (i.params && i.params.people_query) || 'site:www.linkedin.com/in "' + i.name + '"' }, 5, 1, true));
 }
 if (run.lane === 'L5') {
-  const n = inputs.length;
-  if (has('apify_profile')) specs.push(apf('apify_profile', '', 'harvestapi~linkedin-profile-scraper',
-    { urls: inputs.map(i => inUrl(i.key)), profileScraperMode: 'Profile details no email ($4 per 1k)' }, n * 0.004 + 0.016, n, true));
+  // apify_profile: batches of at most 20 URLs (query_id p1, p2...), under the 25 items per run the same vendor's employees
+  // actor enforces on the free plan. Pay per profile, so batching costs nothing extra.
+  const nb = Math.max(1, Math.ceil(inputs.length / 20));
+  if (has('apify_profile')) for (let b = 0; b < nb; b++) {
+    const part = inputs.filter((_, idx) => idx % nb === b);
+    specs.push(apf('apify_profile', 'p' + (b + 1), 'harvestapi~linkedin-profile-scraper',
+      { urls: part.map(i => inUrl(i.key)), profileScraperMode: 'Profile details no email ($4 per 1k)' }, part.length * 0.004 + 0.016, part.length, true));
+  }
   if (has('tapline_profile')) for (const i of inputs) specs.push(tap('tapline_profile', i.key, '/v1/linkedin/profile', { url: inUrl(i.key) }, 2, 1, true));
 }
 if (!specs.length) throw new Error('No request specs: check the arms for lane ' + run.lane + ': ' + arms.join(','));

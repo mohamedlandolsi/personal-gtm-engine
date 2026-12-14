@@ -9,6 +9,8 @@ const day0 = new Date(run.started_day + 'T00:00:00Z');
 
 // ---------- helpers ----------
 const s = v => { if (v === null || v === undefined) return null; const t = String(v).trim(); return t === '' ? null : t; };
+// Cut to n UTF-16 units without splitting an emoji: a lone high surrogate at the end is invalid JSON for Postgres.
+const cut = (t, n) => { const r = t.slice(0, n); return /[\uD800-\uDBFF]$/.test(r) ? r.slice(0, -1) : r; };
 const pick = (...v) => { for (const x of v) { const t = s(x); if (t) return t; } return null; };
 const arr = v => (Array.isArray(v) && v.length ? v : null);
 const first = v => (Array.isArray(v) ? v[0] : v);
@@ -61,7 +63,7 @@ const emit = (r, x) => {
     query_id: s(x.query_id !== undefined ? x.query_id : r.query_id), entity_key: x.entity_key,
     company_name: s(x.company_name), company_li: s(x.company_li), company_domain: s(x.company_domain), company_match: s(x.company_match),
     employee_count: x.employee_count === undefined || x.employee_count === null ? null : intOf(x.employee_count),
-    country: s(x.country), industry: s(x.industry), title: s(x.title) ? s(x.title).slice(0, 300) : null,
+    country: s(x.country), industry: s(x.industry), title: s(x.title) ? cut(s(x.title), 300) : null,
     person_name: s(x.person_name), posted_at: x.posted_at || null, source_url: s(x.source_url), fields
   };
   const key = arm + '|' + row.entity_key;
@@ -179,7 +181,7 @@ if (run.lane === 'L2') {
     emit(r, { entity_key: slug ? 'co:' + slug : null, query_id: slug, company_li: slug, company_name: cf.company_name,
       company_domain: cf.company_domain, employee_count: cf.employee_count, country: cf.country, industry: cf.industry,
       source_url: slug ? 'https://www.linkedin.com/company/' + slug + '/' : null,
-      fields: { size_band: cf.size_band, founded: cf.founded, hq: cf.hq, description: cf.description ? cf.description.slice(0, 600) : null } });
+      fields: { size_band: cf.size_band, founded: cf.founded, hq: cf.hq, description: cf.description ? cut(cf.description, 600) : null } });
   }
 }
 
@@ -221,8 +223,8 @@ if (run.lane === 'L3') {
         if (!url || age === null || age > 90) continue;
         const text = pick(p.text, p.commentary, p.content, p.title, p.headline);
         emit({ ...r, arm: 'tapline_posts' }, { arm: 'tapline_posts', entity_key: 'url:' + url, query_id: r.query_id, company_li: r.query_id,
-          company_name: pick(a.name), title: text ? text.replace(/\s+/g, ' ').slice(0, 200) : null, posted_at: dt.d, source_url: url,
-          fields: { publisher: 'linkedin', description: text ? text.slice(0, 600) : null, date_approx: dt.approx || null, date_raw: dt.approx ? pRaw : null } });
+          company_name: pick(a.name), title: text ? cut(text.replace(/\s+/g, ' '), 200) : null, posted_at: dt.d, source_url: url,
+          fields: { publisher: 'linkedin', description: text ? cut(text, 600) : null, date_approx: dt.approx || null, date_raw: dt.approx ? pRaw : null } });
       }
       continue;
     }
@@ -271,8 +273,12 @@ if (run.lane === 'L4') {
       rank = pos[acct + '|' + slug] || null;
     } else {
       slug = slugIn(pick(p.linkedinUrl, p.linkedin_url, p.url, p.profileUrl)) || (s(p.publicIdentifier) || '').toLowerCase() || null;
-      const blob = JSON.stringify(p).toLowerCase();
-      acct = slugs.find(k => blob.includes('/company/' + k + '/') || blob.includes('/company/' + k + '"') || blob.includes('/company/' + k + '?')) || null;
+      // Account = the company of this batch (the call's own request) that the person's positions name. _meta echoes every
+      // company of the batch and positions carry numeric company URLs, so match the position slug or the company name
+      // (same whole-word test as at_company); a one-company batch needs no match.
+      const batch = ((r.request && r.request.companies) || []).map(slugCo).filter(k => k && slugs.includes(k));
+      const cands = batch.length ? batch : slugs;
+      acct = cands.length === 1 ? cands[0] : (cands.find(k => atCo(k, pf.orgs)) || null);
       rankPerAcct[acct] = (rankPerAcct[acct] || 0) + 1;
       rank = rankPerAcct[acct];
     }
