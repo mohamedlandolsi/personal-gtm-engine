@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 const S19_TEST_ENDPOINT = 'ep-curly-thunder-b9dv4r5g';   // branch s19-test (br-quiet-fog-b96tlb0t)
 const neon = process.argv.includes('--neon');
 const migration = fs.readFileSync('db/s19_source_bakeoff.sql', 'utf8');
+const freeze = fs.readFileSync('db/s19_freeze_round1.sql', 'utf8').replace(/^\s*(begin|commit);\s*$/gim, '');
 const golden = fs.readFileSync('db/s19_golden.sql', 'utf8').replace(/^\s*(begin|commit);\s*$/gim, '');
 
 let run, close;
@@ -68,8 +69,8 @@ await q(migration);
 const before = await objs();
 await q(migration);
 const after = await objs();
-check('migration runs twice; second run is a no-op (11 tables, 10 views, 17 functions, 10 queries, 2 caps)',
-  JSON.stringify(before) === JSON.stringify(after) && after.tables === 11 && after.views === 10 && after.fns === 17 &&
+check('migration runs twice; second run is a no-op (12 tables, 10 views, 17 functions, 10 queries, 2 caps)',
+  JSON.stringify(before) === JSON.stringify(after) && after.tables === 12 && after.views === 10 && after.fns === 17 &&
   after.queries === 10 && after.caps === 2 && after.places > 150, { before, after });
 const qs = await q(`select query_id, params->>'keywords' as k, params->>'location' as l, (params->>'depth')::int as d,
   params->>'posted_within' as w from bk_queries order by query_id`);
@@ -84,7 +85,7 @@ await q('begin');
 try {
   // A clean slate inside the transaction (the branch may already hold golden rows; all of it is rolled back).
   await q(`delete from bk_labels; delete from bk_items; delete from bk_raw; delete from bk_calls; delete from bk_runs;
-           delete from bk_golden; delete from bk_promoted`);
+           delete from bk_golden; delete from bk_promoted; delete from bk_shortlist`);
 
   // ---------- helpers ------------------------------------------------------------------
   const pl = await q(`select t, (bk_place(t)).utc_offset as o, (bk_place(t)).far as f, bk_country_norm(t) as c
@@ -443,6 +444,45 @@ try {
   const winners = await q(`select lane, bracket, count(*) filter (where is_winner)::int as w, bool_or(eligible) as any_ok from v_bk_scorecard group by 1, 2`);
   check('v_bk_scorecard: exactly one winner per lane and bracket', winners.every(r => r.w === (r.any_ok ? 1 : 0)), winners);
 
+  // ---------- freeze of round 1 (db/s19_freeze_round1.sql) ----------------------------------------
+  const nd = await one(`select bk_norm_domain('https://bit.ly/3abc') as a, bk_norm_domain('linktr.ee/x') as b, bk_norm_domain('http://wa.me/1') as c,
+    bk_norm_domain('habit.ly') as d, bk_norm_domain('https://www.bit.ly.t19.test/x') as e`);
+  check('bk_norm_domain: link shorteners are not a domain, look-alike hosts still are',
+    nd.a === null && nd.b === null && nd.c === null && nd.d === 'habit.ly' && nd.e === 'bit.ly.t19.test', nd);
+  await rich(cCur, 'apify_curious', 'apify', 'short', { li: 't19-short', domain: 'https://bit.ly/t19', emp: 20, country: 'Spain', industry: 'Software' });
+  const ps = await one(`select has_domain, qualified_new from v_bk_pregate where company_li = 't19-short'`);
+  check('v_bk_pregate: a company whose website is a link shortener has no domain and is not qualified', ps.has_domain === false && ps.qualified_new === false, ps);
+  // a third contact whose profile URL changed: asked for t19-moved, the actor answered with t19-moved-new
+  await q(`insert into bk_golden (lane, key, truth, source) values ('L5', 't19-moved', '{"title":"CEO","company_name":"T19 Moved","status":"used_in_outreach"}', 't19')`);
+  await item(cA5, { ...L5, provider: 'apify', arm: 'apify_profile', qid: 't19-moved-new', key: 'in:t19-moved-new', title: 'CEO', name: 'T19 Moved' });
+  await q(`insert into bk_raw (call_id, item, is_person) values ($1, '{"t19":1,"publicIdentifier":"T19-moved-new","originalQuery":{"url":"https://www.linkedin.com/in/t19-moved/"}}', true)`, [cA5]);
+  await q(`delete from bk_labels where item_id in (select item_id from bk_items where lane = 'L3')`);
+  const frOpen = await err(freeze);
+  check('freeze refuses while a run is open', /still open/.test(frOpen), frOpen);
+  await q(`update bk_runs set status = 'done'`);
+  await q(`update bk_runs set round = 2 where run_id = 't19-L1'`);
+  const frR2 = await err(freeze);
+  check('freeze refuses once round 2 exists', /round 2/.test(frR2), frR2);
+  await q(`update bk_runs set round = 1 where run_id = 't19-L1'`);
+  const scPre = await one(`select useful, cost_per_useful from v_bk_scorecard where lane = 'L1' and arm = 'tapline_details'`);
+  const l1Before = (await one(`select count(*)::int as n from bk_labels l join bk_items i using (item_id) where i.lane = 'L1'`)).n;
+  await q(freeze);
+  const snap = async () => JSON.stringify([await q(`select * from bk_shortlist order by rank_no`), await q(`select item_id, blind_code from bk_labels order by 1`),
+    await q(`select item_id, entity_key from bk_items order by 1`)]);
+  const snap1 = await snap();
+  const sl = await q(`select * from bk_shortlist order by rank_no`);
+  check('freeze: shortlist holds acme first (title match 2, both providers) then unk; no far, big, old, no-domain or shortener row',
+    sl.map(r => r.company_domain).join() === 'acme-t19.test,unk-t19.test' && sl[0].rank_no === 1 && sl[0].title_match === 2 &&
+    sl[0].providers.join() === 'apify,tapline' && sl[0].qualified_arms.join() === 'apify_curious,tapline_details' && sl[1].providers.join() === 'apify', sl);
+  const lf = Object.fromEntries((await q(`select i.lane, count(*)::int as n from bk_labels l join bk_items i using (item_id) group by 1`)).map(r => [r.lane, r.n]));
+  const l3n = await one(`select sum(least(n, 20))::int as n from (select count(*) as n from bk_items where lane = 'L3' group by arm) x`);
+  check('freeze: L3 gets its sample, L2 its size disagreement, L1 already had labels and gets no second sample',
+    lf.L3 === l3n.n && lf.L2 === 1 && lf.L1 === l1Before, { lf, l3n, l1Before });
+  const mv = await one(`select count(*) filter (where entity_key = 'in:t19-moved')::int as a, count(*) filter (where entity_key = 'in:t19-moved-new')::int as b from bk_items where lane = 'L5'`);
+  check('freeze: the L5 row with a changed profile URL is matched to the contact asked for', mv.a === 1 && mv.b === 0, mv);
+  await q(freeze);
+  check('freeze: a second run changes nothing', (await snap()) === snap1);
+
   // downstream: promote acme (found by both rich arms), then the engine writes it at 70
   await q(`insert into bk_promoted (company_domain, company_li, providers, arms) values ('acme-t19.test', 't19-acme', '{apify,tapline}', '{apify_curious,tapline_details}')`);
   await q(`insert into accounts (account_id, company_name, domain, status, final_score, source) values ('t19_acme', 'T19 Acme', 'acme-t19.test', 'new', 70, 'bakeoff_s19')`);
@@ -452,6 +492,13 @@ try {
   sc = await q(`select * from v_bk_scorecard`); s = S();
   check('v_bk_scorecard: after promotion the L1 yield is accounts written at 65+ per arm',
     s['L1/tapline_details'].yield_basis === 'downstream_65' && num(s['L1/tapline_details'].yield) === 1 && num(s['L1/apify_curious'].yield) === 1, [s['L1/tapline_details'], s['L1/apify_curious']]);
+
+  const pnew = Object.fromEntries((await q(`select distinct company_li, is_new from v_bk_pregate where company_li in ('t19-acme', 't19-old')`)).map(r => [r.company_li, r.is_new]));
+  const tdAfter = s['L1/tapline_details'];
+  check('promotion does not change the pre-gate or the L1 cost per useful result (acme stays new, old stays known)',
+    pnew['t19-acme'] === true && pnew['t19-old'] === false && Number(tdAfter.useful) === Number(scPre.useful) && num(tdAfter.cost_per_useful) === num(scPre.cost_per_useful), { pnew, scPre, tdAfter });
+  const frPro = await err(freeze);
+  check('freeze refuses after promotion', /already promoted/.test(frPro), frPro);
 
   // tie rule: L2 rebuilt so Tapline scores a little higher but costs 10% more per useful result -> Apify wins
   await q(`delete from bk_items where lane = 'L2'; delete from bk_calls where lane = 'L2'; delete from bk_golden where lane = 'L2'`);

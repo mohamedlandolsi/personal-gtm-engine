@@ -4,7 +4,7 @@
 -- Additive, one transaction, safe to re-run. Run on branch s19-test first, then production.
 -- What it adds:
 --   bk_queries (seeded with the 10 frozen L1 queries), bk_runs, bk_calls, bk_raw, bk_items,
---   bk_golden, bk_labels, bk_promoted, bk_budget, bk_prices, bk_country_tz
+--   bk_golden, bk_labels, bk_promoted, bk_shortlist, bk_budget, bk_prices, bk_country_tz
 --   bk_guard(), bk_sample_for_labels(), bk_queue_golden_disagreements(), bk_save_label(), bk_strip_person(),
 --   bk_purge_person_raw()
 --   bk_queue_name_ambiguous()
@@ -141,6 +141,26 @@ create table if not exists bk_promoted (
   promoted_at    timestamptz not null default now()
 );
 
+-- Round 1 companies that passed the pre-gates, frozen by db/s19_freeze_round1.sql before promotion. Promotion takes
+-- the top of it. Kept apart from bk_promoted, because any row there switches the L1 yield to downstream results.
+create table if not exists bk_shortlist (
+  company_domain text primary key,             -- bk_norm_domain() form
+  rank_no        int not null unique,          -- title match, then size closeness to 10 to 50 people (plan 9.4)
+  company_li     text,
+  company_name   text,
+  providers      text[] not null,              -- sorted: every provider whose L1 rows returned the company
+  arms           text[] not null,              -- every L1 arm that returned it
+  qualified_arms text[] not null,              -- rich arms whose own row passed the pre-gates
+  employee_count int,
+  country        text,
+  industry       text,
+  best_title     text,
+  best_posted    date,
+  title_match    int,
+  size_gap       int,
+  frozen_at      timestamptz not null default now()
+);
+
 create table if not exists bk_budget (
   provider text primary key,
   cap      numeric not null,
@@ -266,11 +286,13 @@ on conflict (place) do update set country = excluded.country, utc_offset = exclu
   far = excluded.far, exact = excluded.exact;
 
 -- 2. Helpers --------------------------------------------------------------
--- Host without scheme, www. or path, lowercase. '' becomes null.
+-- Host without scheme, www. or path, lowercase. '' becomes null, and so does a link shortener or link-in-bio host:
+-- some LinkedIn pages list one as their website, and unrelated companies would then share a "domain".
 create or replace function bk_norm_domain(t text) returns text
 language sql immutable as $$
-  select nullif(split_part(split_part(split_part(regexp_replace(regexp_replace(lower(trim(coalesce(t, ''))),
-    '^[a-z]+://', ''), '^www\.', ''), '/', 1), '?', 1), '#', 1), '')
+  select nullif(regexp_replace(split_part(split_part(split_part(regexp_replace(regexp_replace(lower(trim(coalesce(t, ''))),
+    '^[a-z]+://', ''), '^www\.', ''), '/', 1), '?', 1), '#', 1),
+    '^(bit\.ly|linktr\.ee|tinyurl\.com|wa\.me|lnkd\.in|goo\.gl|cutt\.ly|rebrand\.ly|bio\.link|beacons\.ai)$', ''), '')
 $$;
 
 -- Company or title text for comparison: lowercase letters and digits only, legal suffixes dropped.
@@ -494,7 +516,11 @@ with cfg as (
          (jsonb_array_length(coalesce(cfg.payload->'company'->'industries_include', '[]'::jsonb)) = 0
           or exists (select 1 from jsonb_array_elements_text(cfg.payload->'company'->'industries_include') x
                      where position(lower(x) in lower(coalesce(co.industry, ''))) > 0)) as industry_include_ok,
-         not exists (select 1 from accounts a where bk_norm_domain(a.domain) = co.company_domain) as is_new
+         -- new to the engine when round 1 was frozen: a company we promoted ourselves stays new, or the
+         -- promotion would lower the L1 cost score of the arms that found it
+         (not exists (select 1 from accounts a where bk_norm_domain(a.domain) = co.company_domain)
+          or exists (select 1 from bk_shortlist s where s.company_domain = co.company_domain)
+          or exists (select 1 from bk_promoted p where p.company_domain = co.company_domain)) as is_new
   from co
   cross join cfg
   left join lateral bk_place(co.country) pl on true

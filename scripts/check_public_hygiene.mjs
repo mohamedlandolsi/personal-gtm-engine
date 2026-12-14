@@ -23,8 +23,8 @@ const OK_DOMAIN = /(^|\.)(example\.(com|org|net)|example|test|invalid|localhost)
 
 // Sprint 19: bk_ row data. The schema, the seeds (bk_budget, bk_prices, bk_queries, bk_country_tz) and test rows
 // are fine; test rows carry the t19 marker (scripts/s19_sql_test.mjs).
-const BK_INSERT = /insert\s+into\s+(?:public\.)?bk_(?:runs|calls|raw|items|golden|labels|promoted)\b[^;`]{0,400}?\bvalues\b([^;`]{0,3000})/gi;
-const BK_COPY = /\bcopy\s+(?:public\.)?bk_(?:runs|calls|raw|items|golden|labels|promoted)\b[^;]*\bfrom\s+stdin/i;
+const BK_INSERT = /insert\s+into\s+(?:public\.)?bk_(?:runs|calls|raw|items|golden|labels|promoted|shortlist)\b[^;`]{0,400}?\bvalues\b([^;`]{0,3000})/gi;
+const BK_COPY = /\bcopy\s+(?:public\.)?bk_(?:runs|calls|raw|items|golden|labels|promoted|shortlist)\b[^;]*\bfrom\s+stdin/i;
 const BK_JSON = [
   ['bk_ blind code', /"blind_code"\s*:\s*"[0-9a-f]{8}"/],
   ['bk_ entity key', /"entity_key"\s*:\s*"(?:job|co|url|in):(?!t19)[^"]+"/],
