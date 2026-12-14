@@ -24,6 +24,20 @@ const OK_DOMAIN = /(^|\.)(example\.(com|org|net)|example|test|invalid|localhost)
 // Sprint 19: bk_ row data. The schema, the seeds (bk_budget, bk_prices, bk_queries, bk_country_tz) and test rows
 // are fine; test rows carry the t19 marker (scripts/s19_sql_test.mjs).
 const BK_INSERT = /insert\s+into\s+(?:public\.)?bk_(?:runs|calls|raw|items|golden|labels|promoted|shortlist)\b[^;`]{0,400}?\bvalues\b([^;`]{0,3000})/gi;
+// Only the (...) rows after VALUES count: an ON CONFLICT or RETURNING clause behind them is code. Quotes are respected,
+// so a bracket inside a text value does not end the row.
+const valueRows = (t) => {
+  let i = 0, depth = 0, quoted = false;
+  for (; i < t.length; i++) {
+    const ch = t[i];
+    if (ch === "'") quoted = !quoted;
+    else if (quoted) continue;
+    else if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (depth === 0 && !/[\s,]/.test(ch)) break;
+  }
+  return t.slice(0, i);
+};
 const BK_COPY = /\bcopy\s+(?:public\.)?bk_(?:runs|calls|raw|items|golden|labels|promoted|shortlist)\b[^;]*\bfrom\s+stdin/i;
 const BK_JSON = [
   ['bk_ blind code', /"blind_code"\s*:\s*"[0-9a-f]{8}"/],
@@ -45,7 +59,8 @@ for (const f of files) {
   if (text.includes('\u0000')) continue;   // binary
   const lineAt = (idx) => text.slice(0, idx).split('\n').length;
   for (const m of text.matchAll(BK_INSERT)) {
-    const vals = m[1].replace(/\$\d+/g, '');                 // ($1, $2, ...) placeholders are code, not data
+    // ($1, $2::int, ...) placeholders and separators such as ',' are code, not data
+    const vals = valueRows(m[1]).replace(/\$\d+/g, '').replace(/'[^\p{L}\p{N}']*'/gu, ' ');
     if (!/t19/.test(vals) && /['"\d]/.test(vals)) hits.push(`${f}:${lineAt(m.index)}  bk_ row data (insert)`);
   }
   const cp = text.match(BK_COPY);
