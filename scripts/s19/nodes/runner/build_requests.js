@@ -70,9 +70,9 @@ if (run.lane === 'L4') {
     { query: (i.params && i.params.people_query) || 'site:www.linkedin.com/in "' + i.name + '"' }, 5, 1, true));
 }
 if (run.lane === 'L5') {
-  // apify_profile: batches of at most 20 URLs (query_id p1, p2...), under the 25 items per run the same vendor's employees
-  // actor enforces on the free plan. Pay per profile, so batching costs nothing extra.
-  const nb = Math.max(1, Math.ceil(inputs.length / 20));
+  // apify_profile: batches of at most 10 URLs (query_id p1, p2...): the actor refuses free-plan runs above 10 items and
+  // returns only an error row (16 and 15 URLs, Dec 9). Pay per profile, so batching costs nothing extra.
+  const nb = Math.max(1, Math.ceil(inputs.length / 10));
   if (has('apify_profile')) for (let b = 0; b < nb; b++) {
     const part = inputs.filter((_, idx) => idx % nb === b);
     specs.push(apf('apify_profile', 'p' + (b + 1), 'harvestapi~linkedin-profile-scraper',
