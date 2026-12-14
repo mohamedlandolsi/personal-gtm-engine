@@ -19,7 +19,8 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
-type LaneCount = { lane: string; total: number; done: number };
+// done: confirmed by the user. counted: every label with a verdict, Claude's included. seen: any label, checked or not.
+type LaneCount = { lane: string; total: number; done: number; counted: number; seen: number };
 
 function TabLinks({ label, items }: { label: string; items: { href: string; label: string; count?: string; active: boolean }[] }) {
   return (
@@ -66,19 +67,23 @@ async function Labels({ lanes, wanted }: { lanes: LaneCount[]; wanted: string | 
         }))}
       />
       <h2 className="sr-only">{laneTitle(lane)}</h2>
+      <p className="max-w-[70ch] text-[0.8125rem] text-muted-foreground">
+        Your label replaces Claude&apos;s. Do your spot checks before you open the Scorecard: the scores move with each label,
+        and that can show where an item came from.
+      </p>
       <LabelQueue key={lane} items={rows.map(toLabelItem)} />
     </div>
   );
 }
 
 async function Scorecard({ lanes }: { lanes: LaneCount[] }) {
-  const hidden = lanes.filter((l) => LABEL_SCORED_LANES.includes(l.lane) && l.done < l.total);
+  const hidden = lanes.filter((l) => LABEL_SCORED_LANES.includes(l.lane) && l.seen < l.total);
   const open = LANES.map((l) => l.key as string).filter((k) => !hidden.some((h) => h.lane === k));
   const rows = (await sql`
     select lane, bracket, arm, total::float8 as total, s_quality::float8 as s_quality, s_yield::float8 as s_yield,
            s_cost::float8 as s_cost, s_fill::float8 as s_fill, s_rel::float8 as s_rel, useful::float8 as useful,
            usd_list::float8 as usd_list, cost_per_useful::float8 as cost_per_useful,
-           coalesce(n_labels, 0)::int as n_labels, coalesce(n_golden, 0)::int as n_golden,
+           coalesce(n_labels, 0)::int as n_labels, coalesce(n_claude_labels, 0)::int as n_claude_labels, coalesce(n_golden, 0)::int as n_golden,
            precision::float8 as "precision", eligible, indicative, is_winner, tie
     from v_bk_scorecard
     where lane = any(${open}::text[])
@@ -109,12 +114,16 @@ export default async function BakeoffPage({ searchParams }: PageProps<"/lab/bake
 
   const lanes = (await sql`
     select lane, count(*)::int as total,
-           count(*) filter (where labeled_by = 'mohamed' and correct is not null)::int as done
+           count(*) filter (where labeled_by = 'mohamed' and correct is not null)::int as done,
+           count(*) filter (where labeled_by is not null and correct is not null)::int as counted,
+           count(*) filter (where labeled_by is not null)::int as seen
     from v_bk_label_queue
     group by lane
     order by lane`) as LaneCount[];
   const total = lanes.reduce((n, l) => n + l.total, 0);
   const done = lanes.reduce((n, l) => n + l.done, 0);
+  const counted = lanes.reduce((n, l) => n + l.counted, 0);
+  const unchecked = lanes.reduce((n, l) => n + l.seen, 0) - counted;
 
   // Labels come first while any are left; after that the result does.
   const tab: Tab = TABS.find((t) => t.key === sp.tab)?.key ?? (done < total ? "labels" : "scorecard");
@@ -123,7 +132,8 @@ export default async function BakeoffPage({ searchParams }: PageProps<"/lab/bake
     <div className="space-y-4">
       <h1 className="text-2xl leading-tight font-semibold">Source bake-off</h1>
       <p className="tabular text-[0.9375rem]">
-        <strong>{done}</strong> of <strong>{total}</strong> labels confirmed.
+        <strong>{counted}</strong> of <strong>{total}</strong> labels have a verdict: {done} confirmed by you, {counted - done} by
+        Claude and not checked by a person.{unchecked > 0 ? ` ${unchecked} could not be checked and do not count.` : null}
       </p>
       <TabLinks
         label="Bake-off view"

@@ -16,8 +16,8 @@ export function laneTitle(lane: string): string {
   return t ? `${lane} ${t}` : lane;
 }
 
-// Lanes whose score uses blind labels (v_bk_quality). Their results stay hidden until every label is confirmed:
-// watching a count or a score move after each save would show which arm the item came from.
+// Lanes whose score uses blind labels (v_bk_quality). Their results stay hidden until every item has a label, from the
+// user or from Claude. A later spot check still moves them, so the label queue says to do those first.
 export const LABEL_SCORED_LANES = ["L1", "L3", "L4"];
 
 export const NOTE_MAX = 500;

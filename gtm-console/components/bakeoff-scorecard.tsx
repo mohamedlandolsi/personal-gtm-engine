@@ -16,6 +16,7 @@ export type ScoreRow = {
   usd_list: number | null;
   cost_per_useful: number | null;
   n_labels: number;
+  n_claude_labels: number;
   n_golden: number;
   precision: number | null;
   eligible: boolean;
@@ -62,7 +63,7 @@ function Badge({ strong = false, children }: { strong?: boolean; children: React
 function Arm({ r }: { r: ScoreRow }) {
   // L1 and L3 are judged on labels, the other lanes on accounts and contacts whose answer is known.
   const base =
-    r.lane === "L1" && r.bracket === "cheap" ? null : r.lane === "L1" || r.lane === "L3" ? `labels: ${r.n_labels}` : `known answers: ${r.n_golden}`;
+    r.lane === "L1" && r.bracket === "cheap" ? null : r.lane === "L1" || r.lane === "L3" ? `labels: ${r.n_labels} (${r.n_claude_labels} by Claude)` : `known answers: ${r.n_golden}`;
   const parts = WEIGHTS[r.lane];
   const cells = [
     { label: "Quality", value: r.s_quality, weight: parts?.quality },
@@ -108,12 +109,13 @@ function Arm({ r }: { r: ScoreRow }) {
   );
 }
 
-export function BakeoffScorecard({ rows, hidden }: { rows: ScoreRow[]; hidden: { lane: string; done: number; total: number }[] }) {
+export function BakeoffScorecard({ rows, hidden }: { rows: ScoreRow[]; hidden: { lane: string; seen: number; total: number }[] }) {
   return (
     <div className="space-y-6">
       <p className="max-w-[70ch] text-[0.9375rem] text-muted-foreground">
         Each part is scored against the best arm in its group, then weighted. Within 5 points is a tie and the cheaper arm
-        wins. Indicative means fewer than 20 labels or known answers. Costs use list prices.
+        wins. Indicative means fewer than 20 labels or known answers. Labels by Claude were made blind and not checked by a person.
+        Costs use list prices.
       </p>
       {LANES.map((lane) => {
         const lock = hidden.find((h) => h.lane === lane.key);
@@ -126,8 +128,8 @@ export function BakeoffScorecard({ rows, hidden }: { rows: ScoreRow[]; hidden: {
             </h2>
             {lock ? (
               <p className="tabular rounded-lg border bg-card px-4 py-3">
-                Hidden until every label in this lane is confirmed, so the results cannot give a source away. {lock.done} of{" "}
-                {lock.total} confirmed.
+                Hidden until every item in this lane has a label, so the results cannot give a source away. {lock.seen} of{" "}
+                {lock.total} labeled.
               </p>
             ) : mine.length === 0 ? (
               <p className="rounded-lg border bg-card px-4 py-3">No results for this lane yet.</p>

@@ -10,7 +10,7 @@
 --   bk_queue_name_ambiguous()
 --   helpers bk_norm_domain(), bk_norm_name(), bk_norm_url(), bk_size_band(), bk_place(),
 --     bk_country_norm(), bk_title_strength(), bk_same_company(), bk_person_key(), bk_person_ambiguous(),
---     bk_neutral_url(), bk_neutral_text()
+--     bk_neutral_url(), bk_neutral_text(), bk_label_counts()
 --   views v_bk_budget, v_bk_inputs, v_bk_arm_stats, v_bk_overlap, v_bk_fill, v_bk_pregate,
 --     v_bk_quality, v_bk_downstream, v_bk_scorecard, v_bk_label_queue
 -- Golden sets are filled by db/s19_golden.sql (code only; the rows never enter the repo).
@@ -569,7 +569,13 @@ select provider, arm, company_li, company_name, company_domain, employee_count, 
        page_known as industry_from_page       -- false: only the job post industry is known, a recruiter can still pass
 from g;
 
--- Quality per lane and arm: blind labels (only labeled_by = 'mohamed' counts) and golden sets.
+-- Which labels count in the scores (ADR-149 note of 2026-12-14): a label with a verdict, from the user or from Claude's
+-- blind labeling session. correct = null means the source could not be checked, so its other grades are a guess and
+-- do not count. A user label replaces Claude's (bk_save_label). Views that score labels also show how many are Claude's.
+create or replace function bk_label_counts(labeled_by text, correct boolean) returns boolean
+language sql immutable as $$ select coalesce(labeled_by in ('mohamed', 'claude_prelabel'), false) and correct is not null $$;
+
+-- Quality per lane and arm: blind labels (bk_label_counts; n_claude_labels of them are Claude's) and golden sets.
 create or replace view v_bk_quality as
 with mi as (
   select i.* from bk_items i join bk_runs r on r.run_id = i.run_id where r.kind = 'main'
@@ -577,15 +583,16 @@ with mi as (
   select distinct lane, provider, arm from mi
 ), lab as (
   select i.lane, i.arm,
-         count(*) filter (where l.labeled_by = 'mohamed' and l.correct is not null) as n_labels,
+         count(*) filter (where bk_label_counts(l.labeled_by, l.correct)) as n_labels,
          count(*) filter (where l.labeled_by = 'claude_prelabel') as n_prelabels,
+         count(*) filter (where l.labeled_by = 'claude_prelabel' and bk_label_counts(l.labeled_by, l.correct)) as n_claude_labels,
          avg(case when l.correct then (not coalesce(l.stale, false))::int else 0 end)
-           filter (where l.labeled_by = 'mohamed' and l.correct is not null) as precision,
-         avg(l.relevant / 2.0) filter (where l.labeled_by = 'mohamed') as relevance,
-         avg(coalesce(l.masked, false)::int) filter (where l.labeled_by = 'mohamed') as masked_rate,
+           filter (where bk_label_counts(l.labeled_by, l.correct)) as precision,
+         avg(l.relevant / 2.0) filter (where bk_label_counts(l.labeled_by, l.correct)) as relevance,
+         avg(coalesce(l.masked, false)::int) filter (where bk_label_counts(l.labeled_by, l.correct)) as masked_rate,
          -- L3 second view (ADR-149): precision among articles that pass the soft post-filter; scoring keeps the unfiltered precision
          avg(case when l.correct then (not coalesce(l.stale, false))::int else 0 end)
-           filter (where l.labeled_by = 'mohamed' and l.correct is not null and i.fields->>'filter_pass' = 'true') as precision_filtered
+           filter (where bk_label_counts(l.labeled_by, l.correct) and i.fields->>'filter_pass' = 'true') as precision_filtered
   from mi i join bk_labels l on l.item_id = i.item_id
   group by i.lane, i.arm
 ), fpr as (     -- share of kept L3 articles that pass the soft post-filter
@@ -620,11 +627,11 @@ with mi as (
            max(case when p.pos = 1 and t.status = 'rejected' then 1 else 0 end) as rej1
     from l4p p
     -- a hit is the same person key as a golden contact at that account; an ambiguous name counts only
-    -- once a human label confirms it (bk_queue_name_ambiguous queues those)
+    -- once a label that counts confirms it (bk_queue_name_ambiguous queues those)
     join (select bk_person_key(x->>'full_name') as gk, x->>'status' as status from jsonb_array_elements(g.truth->'people') x) t
       on p.pk = t.gk
          or (bk_person_ambiguous(p.pk, t.gk)
-             and exists (select 1 from bk_labels lb where lb.item_id = p.item_id and lb.labeled_by = 'mohamed' and lb.correct and not coalesce(lb.stale, false)))
+             and exists (select 1 from bk_labels lb where lb.item_id = p.item_id and bk_label_counts(lb.labeled_by, lb.correct) and lb.correct and not coalesce(lb.stale, false)))
     where p.arm = a.arm and p.acct = g.key
   ) h on true
   group by a.arm
@@ -651,7 +658,7 @@ with mi as (
 ), apx as (   -- approximate dates still waiting for a confirming label
   select i.lane, i.arm, count(*) as approx_dates_unconfirmed
   from mi i
-  where coalesce((i.fields->>'date_approx')::boolean, false) and not exists (select 1 from bk_labels lb where lb.item_id = i.item_id and lb.labeled_by = 'mohamed' and lb.correct and not coalesce(lb.stale, false))
+  where coalesce((i.fields->>'date_approx')::boolean, false) and not exists (select 1 from bk_labels lb where lb.item_id = i.item_id and bk_label_counts(lb.labeled_by, lb.correct) and lb.correct and not coalesce(lb.stale, false))
   group by i.lane, i.arm
 ), l3run as (
   select min(started_at)::date as d0 from bk_runs where lane = 'L3' and kind = 'main'
@@ -668,7 +675,7 @@ with mi as (
                           and (bk_norm_url(i.source_url) = g.url
                                or (abs(i.posted_at - g.d) <= 3
                                    and (not coalesce((i.fields->>'date_approx')::boolean, false)
-                                        or exists (select 1 from bk_labels lb where lb.item_id = i.item_id and lb.labeled_by = 'mohamed' and lb.correct and not coalesce(lb.stale, false)))))))::int end) as trigger_recall
+                                        or exists (select 1 from bk_labels lb where lb.item_id = i.item_id and bk_label_counts(lb.labeled_by, lb.correct) and lb.correct and not coalesce(lb.stale, false)))))))::int end) as trigger_recall
   from (select distinct arm from mi where lane = 'L3') a
   left join l3g g on true
   group by a.arm
@@ -684,7 +691,8 @@ select a.lane, a.provider, a.arm,
        round(l5.title_masked, 3) as title_masked, round(l5.left_detected, 3) as left_detected, round(l5.false_left, 3) as false_left,
        l3.n_known_triggers, round(l3.trigger_recall, 3) as trigger_recall,
        coalesce(apx.approx_dates_unconfirmed, 0) as approx_dates_unconfirmed,
-       round(lab.precision_filtered, 3) as precision_filtered, round(fpr.filter_pass_rate, 3) as filter_pass_rate
+       round(lab.precision_filtered, 3) as precision_filtered, round(fpr.filter_pass_rate, 3) as filter_pass_rate,
+       coalesce(lab.n_claude_labels, 0) as n_claude_labels
 from arms a
 left join lab on lab.lane = a.lane and lab.arm = a.arm
 left join l2 on a.lane = 'L2' and l2.arm = a.arm
@@ -751,7 +759,7 @@ with w (lane, w_quality, w_yield, w_cost, w_fill, w_rel) as (values
   select i.arm, count(*) as n_in_window
   from mi i join bk_runs r on r.run_id = i.run_id
   where i.lane = 'L3' and i.posted_at >= r.started_at::date - 90
-    and (not coalesce((i.fields->>'date_approx')::boolean, false) or exists (select 1 from bk_labels lb where lb.item_id = i.item_id and lb.labeled_by = 'mohamed' and lb.correct and not coalesce(lb.stale, false)))
+    and (not coalesce((i.fields->>'date_approx')::boolean, false) or exists (select 1 from bk_labels lb where lb.item_id = i.item_id and bk_label_counts(lb.labeled_by, lb.correct) and lb.correct and not coalesce(lb.stale, false)))
   group by i.arm
 ), l3n as (
   select coalesce(nullif((select count(*) from v_bk_inputs where lane = 'L3'), 0),
@@ -770,7 +778,7 @@ with w (lane, w_quality, w_yield, w_cost, w_fill, w_rel) as (values
 ), m as (
   select a.lane, a.provider, a.arm,
          case when a.lane <> 'L1' then 'all' when a.arm in ('tapline_basic', 'apify_valig') then 'cheap' else 'rich' end as bracket,
-         q.n_labels, q.n_golden, q.precision,
+         q.n_labels, q.n_claude_labels, q.n_golden, q.precision,
          case a.lane
            when 'L1' then q.precision
            when 'L3' then q.precision
@@ -853,7 +861,8 @@ select b.lane, b.bracket, b.provider, b.arm,
        round(b.s_quality, 1) as s_quality, round(b.s_yield, 1) as s_yield, round(b.s_cost, 1) as s_cost,
        round(b.s_fill, 1) as s_fill, round(b.s_rel, 1) as s_rel,
        b.total, b.n_labels, b.n_golden, b.precision, b.eligible, b.indicative,
-       (win.arm is not null) as is_winner, coalesce(win.tied > 1, false) as tie
+       (win.arm is not null) as is_winner, coalesce(win.tied > 1, false) as tie,
+       b.n_claude_labels                      -- how many of n_labels are Claude's and not the user's
 from b
 left join win on win.lane = b.lane and win.bracket = b.bracket and win.arm = b.arm;
 

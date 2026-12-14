@@ -70,8 +70,8 @@ await q(migration);
 const before = await objs();
 await q(migration);
 const after = await objs();
-check('migration runs twice; second run is a no-op (12 tables, 10 views, 19 functions, 10 queries, 2 caps)',
-  JSON.stringify(before) === JSON.stringify(after) && after.tables === 12 && after.views === 10 && after.fns === 19 &&
+check('migration runs twice; second run is a no-op (12 tables, 10 views, 20 functions, 10 queries, 2 caps)',
+  JSON.stringify(before) === JSON.stringify(after) && after.tables === 12 && after.views === 10 && after.fns === 20 &&
   after.queries === 10 && after.caps === 2 && after.places > 150, { before, after });
 const qs = await q(`select query_id, params->>'keywords' as k, params->>'location' as l, (params->>'depth')::int as d,
   params->>'posted_within' as w from bk_queries order by query_id`);
@@ -377,8 +377,26 @@ try {
     qd.n === 1 && qd2.n === 0 && qdItem.arm === 'apify_company' && qdItem.entity_key === 'co:t19-g1', { qd, qd2, qdItem });
   await q(`delete from bk_labels where item_id in (select item_id from bk_items where lane = 'L2')`);
   const t1q = qa['L1/tapline_details'], a1q = qa['L1/apify_curious'];
-  check('v_bk_quality L1: only human labels count (Tapline precision 1.0 from 2, Apify 0.0 from 2, relevance 0.75 / 0)',
+  check('v_bk_quality L1: labels from the user count (Tapline precision 1.0 from 2, Apify 0.0 from 2, relevance 0.75 / 0)',
     num(t1q.precision) === 1 && Number(t1q.n_labels) === 2 && num(t1q.relevance) === 0.75 && num(a1q.precision) === 0 && Number(a1q.n_labels) === 2 && num(a1q.relevance) === 0, { t1q, a1q });
+
+  // ---------- which labels count: the user's and Claude's checked ones, never an unchecked one ----------
+  await q('savepoint cnt');
+  const ql = async (arm) => one(`select n_labels::int, n_claude_labels::int, n_prelabels::int, precision::float8 as p, relevance::float8 as r, masked_rate::float8 as m from v_bk_quality where lane = 'L1' and arm = $1`, [arm]);
+  await q(`update bk_labels set correct = null, relevant = null, stale = null, masked = null, note = null, labeled_by = null, prelabel = null where blind_code = any($1)`, [tapCodes]);
+  const c0 = await ql('tapline_details');
+  await save({ blind_code: tapCodes[0], correct: true, relevant: 2, stale: false, masked: false, labeled_by: 'claude_prelabel' });
+  await save({ blind_code: tapCodes[1], correct: null, relevant: 0, stale: null, masked: true, note: 'Not checked', labeled_by: 'claude_prelabel' });
+  const c1 = await ql('tapline_details');
+  check('a label by Claude counts and is shown as Claude\'s; an unchecked item (correct empty) changes nothing, not even relevance',
+    c0.n_labels === 0 && c0.p === null && c1.n_labels === 1 && c1.n_claude_labels === 1 && c1.n_prelabels === 2 && c1.p === 1 && c1.r === 1 && c1.m === 0, { c0, c1 });
+  await save({ blind_code: tapCodes[0], correct: false, relevant: 0, stale: false, masked: false });
+  const c2 = await ql('tapline_details'), cs = await one(`select n_labels::int, n_claude_labels::int from v_bk_scorecard where arm = 'tapline_details' and lane = 'L1'`);
+  check('a user label replaces Claude\'s: counted once, no longer Claude\'s, and the scorecard shows the same split',
+    c2.n_labels === 1 && c2.n_claude_labels === 0 && c2.p === 0 && cs.n_labels === 1 && cs.n_claude_labels === 0, { c2, cs });
+  const bc = await one(`select bk_label_counts('mohamed', true) as a, bk_label_counts('claude_prelabel', false) as b, bk_label_counts('claude_prelabel', null) as c, bk_label_counts(null, true) as d, bk_label_counts('someone', true) as e`);
+  check('bk_label_counts: needs a known labeler and a verdict; wrong is a verdict', bc.a && bc.b && bc.c === false && bc.d === false && bc.e === false, bc);
+  await q('rollback to savepoint cnt');
 
   // ---------- L4 golden quality --------------------------------------------------------------
   // Matching is on the person key of full_name (ADR-149 L4 note), never on the profile slug: the Apify arm
@@ -456,6 +474,12 @@ try {
   await q(`insert into bk_labels (item_id, blind_code, correct, relevant, stale, labeled_by, labeled_at) values ($1, 't19lab01', true, 2, false, 'mohamed', now())`, [apxItem]);
   const qa3b = Object.fromEntries((await q(`select * from v_bk_quality where lane = 'L3'`)).map(r => [r.arm, r]));
   sc3 = Object.fromEntries((await q(`select * from v_bk_scorecard where lane = 'L3'`)).map(r => [r.arm, r]));
+  await q(`update bk_labels set labeled_by = 'claude_prelabel' where blind_code = 't19lab01'`);
+  const claudeOk = await one(`select approx_dates_unconfirmed::int as n, trigger_recall::float8 as r from v_bk_quality where lane = 'L3' and arm = 'tapline_news'`);
+  await q(`update bk_labels set correct = null where blind_code = 't19lab01'`);
+  const claudeOpen = await one(`select approx_dates_unconfirmed::int as n, trigger_recall::float8 as r from v_bk_quality where lane = 'L3' and arm = 'tapline_news'`);
+  await q(`update bk_labels set correct = true, labeled_by = 'mohamed' where blind_code = 't19lab01'`);
+  check('an approximate date is confirmed by a checked label from Claude, not by an unchecked one', claudeOk.n === 0 && claudeOk.r === 1 && claudeOpen.n === 1 && claudeOpen.r === 0, { claudeOk, claudeOpen });
   check('after a confirming human label the approximate date counts: recall 1, 1 useful article at 5 credits (0.00195 USD each)',
     num(qa3b.tapline_news.trigger_recall) === 1 && Number(qa3b.tapline_news.approx_dates_unconfirmed) === 0 &&
     num(sc3.tapline_news.useful) === 1 && num(sc3.tapline_news.cost_per_useful) === 0.00195, { q: qa3b.tapline_news, s: sc3.tapline_news });
