@@ -748,6 +748,11 @@ export default async function RunsPage({ searchParams }: PageProps<"/runs">) {
         items={TABS.map((t) => ({ href: `/runs?tab=${t.key}`, label: t.label, active: t.key === tab }))}
       />
       {body}
+      <p className="text-[0.9375rem]">
+        <Link href="/lab/bakeoff" prefetch={false} className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
+          Source bake-off: labels and scorecard
+        </Link>
+      </p>
     </div>
   );
 }

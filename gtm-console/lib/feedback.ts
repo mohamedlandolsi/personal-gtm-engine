@@ -20,6 +20,9 @@ const KNOWN: [prefix: string, title: string][] = [
   ["body_too_short", "Paste the post text, at least 20 characters"],
   ["invalid_status", "That status is not available for gig posts"],
   ["not_found", "This post is no longer in the list"],
+  // Sprint 19: bake-off label queue (bk_save_label)
+  ["invalid_label", "Pick correct or wrong, and a relevance, before saving"],
+  ["label_not_found", "This item is no longer in the label queue"],
 ];
 
 export function errorTitle(error: string): string {

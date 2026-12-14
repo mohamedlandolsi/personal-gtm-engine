@@ -9,9 +9,10 @@ The schema lives in ../db/schema.sql. Read it before writing any query.
 
 ## Data rules (hard)
 - Never create, alter or drop tables, views or functions from app code. If a feature needs schema work, stop and give me the SQL.
-- Read from: v_review_queue, v_accounts, v_sync_health, ops, digest_ops, sync_ops, config_versions, console_events, contacts, v_crm_status, v_hubspot_runs, v_hubspot_quarantine, v_outreach_blocks, v_gig_posts, gig_ops (Sprint 15), v_agent_ingest_runs (Sprint 17), v_agent_job_openings (Sprint 18).
-- Write ONLY through Server Actions that call gtm_review(), gtm_reject(), gtm_veto_account(), gtm_save_config(), gtm_gig_add(), gtm_gig_status() (Sprint 15, app/(console)/gigs/actions.ts). Never INSERT, UPDATE or DELETE directly.
+- Read from: v_review_queue, v_accounts, v_sync_health, ops, digest_ops, sync_ops, config_versions, console_events, contacts, v_crm_status, v_hubspot_runs, v_hubspot_quarantine, v_outreach_blocks, v_gig_posts, gig_ops (Sprint 15), v_agent_ingest_runs (Sprint 17), v_agent_job_openings (Sprint 18), v_bk_label_queue, v_bk_scorecard, v_bk_arm_stats, v_bk_budget (Sprint 19).
+- Write ONLY through Server Actions that call gtm_review(), gtm_reject(), gtm_veto_account(), gtm_save_config(), gtm_gig_add(), gtm_gig_status() (Sprint 15, app/(console)/gigs/actions.ts), bk_save_label() (Sprint 19, app/(console)/lab/bakeoff/actions.ts). Never INSERT, UPDATE or DELETE directly.
 - gtm_reject() is called from app/(console)/queue/reject-action.ts (Sprint 14). It is a separate file because queue/actions.ts must stay byte-identical to the Sprint 10 guide (scripts/s10_extract_console_files.mjs --check).
+- The /lab/bakeoff label queue is blind (Sprint 19): it reads v_bk_label_queue only and sends the browser only what toLabelItem() in lib/bakeoff.ts returns. Never name a provider or an arm in client code or in that tab.
 - Only use the sql tagged template from lib/db.ts. Never concatenate SQL strings.
 - bigint and count(*) arrive as strings: cast with ::int in SQL. timestamptz arrives as Date: convert to ISO strings before passing to Client Components.
 - DB access only in Server Components and Server Actions. Never import lib/db.ts from a "use client" file.
