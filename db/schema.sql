@@ -3679,8 +3679,10 @@ create table if not exists bk_shortlist (
   best_posted    date,
   title_match    int,
   size_gap       int,
+  excluded       text,                         -- why a frozen company must not be promoted; null = still eligible
   frozen_at      timestamptz not null default now()
 );
+alter table bk_shortlist add column if not exists excluded text;
 
 create table if not exists bk_budget (
   provider text primary key,
@@ -4003,13 +4005,22 @@ group by i.lane, i.provider, i.arm;
 create or replace view v_bk_pregate as
 with cfg as (
   select payload from config_versions order by id desc limit 1
+), page as (    -- industry on the company's own LinkedIn page, from the Tapline company look-ups
+  select i.company_li, max(nullif(i.industry, '')) as industry
+  from bk_items i
+  join bk_runs r on r.run_id = i.run_id and r.kind = 'main'
+  where i.lane = 'L1' and i.fields->>'industry_source' = 'company_page' and coalesce(i.company_li, '') <> ''
+  group by i.company_li
 ), co as (
+  -- The company page industry, when known, replaces the row's own for every arm. Apify rows only carry the industry
+  -- of the job post, which for a recruiter is often the client's, so recruiters passed the exclude list.
   select i.provider, i.arm, i.company_li,
          max(i.company_name) as company_name,
          max(bk_norm_domain(i.company_domain)) as company_domain,
          max(i.employee_count) as employee_count,
          max(nullif(i.country, '')) as country,
-         max(nullif(i.industry, '')) as industry,
+         coalesce(max(page.industry), max(nullif(i.industry, ''))) as industry,
+         coalesce(max(page.industry), '') <> '' as page_known,
          count(*) as jobs,
          min(i.posted_at) as first_posted,
          max(i.posted_at) as last_posted,
@@ -4020,10 +4031,13 @@ with cfg as (
   from bk_items i
   join bk_runs r on r.run_id = i.run_id and r.kind = 'main'
   left join bk_queries q on q.query_id = i.query_id
+  left join page on page.company_li = i.company_li
   where i.lane = 'L1' and coalesce(i.company_li, '') <> ''
   group by i.provider, i.arm, i.company_li
 ), g as (
-  select co.*, pl.utc_offset, pl.far, pl.place is not null as tz_known,
+  select co.provider, co.arm, co.company_li, co.company_name, co.company_domain, co.employee_count, co.country, co.industry,
+         co.jobs, co.first_posted, co.last_posted, co.query_ids, co.title_match, co.best_title, co.best_posted,
+         pl.utc_offset, pl.far, pl.place is not null as tz_known,
          co.company_domain is not null as has_domain,
          coalesce(co.employee_count between (cfg.payload->'company'->>'employee_min')::int
                                         and (cfg.payload->'company'->>'employee_max')::int, false) as size_ok,
@@ -4041,14 +4055,18 @@ with cfg as (
          -- promotion would lower the L1 cost score of the arms that found it
          (not exists (select 1 from accounts a where bk_norm_domain(a.domain) = co.company_domain)
           or exists (select 1 from bk_shortlist s where s.company_domain = co.company_domain)
-          or exists (select 1 from bk_promoted p where p.company_domain = co.company_domain)) as is_new
+          or exists (select 1 from bk_promoted p where p.company_domain = co.company_domain)) as is_new,
+         co.page_known
   from co
   cross join cfg
   left join lateral bk_place(co.country) pl on true
 )
-select g.*,
+select provider, arm, company_li, company_name, company_domain, employee_count, country, industry,
+       jobs, first_posted, last_posted, query_ids, title_match, best_title, best_posted,
+       utc_offset, far, tz_known, has_domain, size_ok, tz_ok, industry_ok, industry_include_ok, is_new,
        (has_domain and size_ok and tz_ok and industry_ok and is_new) as qualified_new,
-       case when employee_count is null then null else greatest(10 - employee_count, employee_count - 50, 0) end as size_gap
+       case when employee_count is null then null else greatest(10 - employee_count, employee_count - 50, 0) end as size_gap,
+       page_known as industry_from_page       -- false: only the job post industry is known, a recruiter can still pass
 from g;
 
 -- Quality per lane and arm: blind labels (only labeled_by = 'mohamed' counts) and golden sets.

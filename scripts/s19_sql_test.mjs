@@ -16,6 +16,7 @@ const S19_TEST_ENDPOINT = 'ep-curly-thunder-b9dv4r5g';   // branch s19-test (br-
 const neon = process.argv.includes('--neon');
 const migration = fs.readFileSync('db/s19_source_bakeoff.sql', 'utf8');
 const freeze = fs.readFileSync('db/s19_freeze_round1.sql', 'utf8').replace(/^\s*(begin|commit);\s*$/gim, '');
+const shortlistFix = fs.readFileSync('db/s19_shortlist_industry_fix.sql', 'utf8').replace(/^\s*(begin|commit);\s*$/gim, '');
 const golden = fs.readFileSync('db/s19_golden.sql', 'utf8').replace(/^\s*(begin|commit);\s*$/gim, '');
 
 let run, close;
@@ -261,6 +262,22 @@ try {
     !['t19-far', 't19-big', 't19-staff', 't19-nodom', 't19-old'].some(k => Object.values(pg).find(r => r.company_li === k && r.qualified_new)), pg);
   check('v_bk_pregate: unknown country passes when allow_unknown_timezone is true', pg['apify_curious/t19-unk']?.tz_ok === true && pg['apify_curious/t19-unk']?.qualified_new === true, pg['apify_curious/t19-unk']);
   check('v_bk_pregate leaves pilot runs out', !Object.values(pg).some(r => r.company_li === 't19-pilot'), Object.keys(pg));
+  // the company page industry (Tapline look-up) decides for every arm; rolled back so later counts stay as they were
+  await q('savepoint ind');
+  const pageF = { t19: true, industry_source: 'company_page' };
+  for (const [k, job, page] of [['rec', 'Software Development', 'Staffing and Recruiting'], ['fin', 'Staffing and Recruiting and Financial Services', 'Financial Services']]) {
+    await rich(cCur, 'apify_curious', 'apify', k, { li: 't19-' + k, domain: k + '-t19.test', emp: 20, country: 'Spain', industry: job });
+    await rich(cDet, 'tapline_details', 'tapline', k, { li: 't19-' + k, domain: k + '-t19.test', emp: 20, country: 'Spain', industry: page, fields: pageF });
+  }
+  const pi = Object.fromEntries((await q(`select * from v_bk_pregate where company_li in ('t19-rec', 't19-fin', 't19-unk', 't19-staff')`)).map(r => [r.arm + '/' + r.company_li, r]));
+  check('v_bk_pregate: a recruiter posting under a client industry is rejected for both arms once its page is known',
+    ['apify_curious', 'tapline_details'].every(a => pi[a + '/t19-rec'].industry_ok === false && pi[a + '/t19-rec'].qualified_new === false && pi[a + '/t19-rec'].industry === 'Staffing and Recruiting'), pi);
+  check('v_bk_pregate: the page industry also clears a company whose job post names an excluded industry',
+    ['apify_curious', 'tapline_details'].every(a => pi[a + '/t19-fin'].qualified_new === true), pi);
+  check('v_bk_pregate: without a page the job industry still decides, and industry_from_page says so',
+    pi['apify_curious/t19-unk'].qualified_new === true && pi['apify_curious/t19-unk'].industry_from_page === false &&
+    pi['apify_curious/t19-staff'].industry_ok === false && pi['apify_curious/t19-rec'].industry_from_page === true, pi);
+  await q('rollback to savepoint ind');
 
   // ---------- v_bk_fill -----------------------------------------------------------------
   const fill = await one(`select * from v_bk_fill where lane = 'L1' and arm = 'tapline_details'`);
@@ -483,6 +500,24 @@ try {
   await q(freeze);
   check('freeze: a second run changes nothing', (await snap()) === snap1);
 
+  // ---------- shortlist correction (db/s19_shortlist_industry_fix.sql) ----------------------------
+  await q(shortlistFix);
+  check('shortlist fix: without a company page nothing changes', (await snap()) === snap1);
+  await q('savepoint slf');
+  await rich(cDet, 'tapline_details', 'tapline', 'acmepg', { li: 't19-acme', name: 'T19 Acme', domain: 'acme-t19.test', emp: 30, country: 'DE', industry: 'IT Services', title: 'GTM Engineer', fields: pageF });
+  await rich(cDet, 'tapline_details', 'tapline', 'unkpg', { li: 't19-unk', domain: 'unk-t19.test', emp: 15, industry: 'Staffing and Recruiting', fields: pageF });
+  await q(`update bk_shortlist set qualified_arms = '{tapline_details}' where company_domain = 'acme-t19.test'`);
+  await q(shortlistFix);
+  const sf = await q(`select * from bk_shortlist order by rank_no`);
+  check('shortlist fix: the recruiter is marked, not deleted; ranks stay; an arm that now passes is added',
+    sf.length === 2 && sf[0].company_domain === 'acme-t19.test' && sf[0].excluded === null && sf[0].industry === 'IT Services' &&
+    sf[0].qualified_arms.join() === 'apify_curious,tapline_details' && sf[1].company_domain === 'unk-t19.test' && sf[1].rank_no === 2 &&
+    sf[1].excluded === 'page_industry' && sf[1].industry === 'Staffing and Recruiting', sf);
+  const sfSnap = await snap();
+  await q(shortlistFix);
+  check('shortlist fix: a second run changes nothing', (await snap()) === sfSnap);
+  await q('rollback to savepoint slf');
+
   // downstream: promote acme (found by both rich arms), then the engine writes it at 70
   await q(`insert into bk_promoted (company_domain, company_li, providers, arms) values ('acme-t19.test', 't19-acme', '{apify,tapline}', '{apify_curious,tapline_details}')`);
   await q(`insert into accounts (account_id, company_name, domain, status, final_score, source) values ('t19_acme', 'T19 Acme', 'acme-t19.test', 'new', 70, 'bakeoff_s19')`);
@@ -499,6 +534,8 @@ try {
     pnew['t19-acme'] === true && pnew['t19-old'] === false && Number(tdAfter.useful) === Number(scPre.useful) && num(tdAfter.cost_per_useful) === num(scPre.cost_per_useful), { pnew, scPre, tdAfter });
   const frPro = await err(freeze);
   check('freeze refuses after promotion', /already promoted/.test(frPro), frPro);
+  const sfPro = await err(shortlistFix);
+  check('shortlist fix refuses after promotion', /already promoted/.test(sfPro), sfPro);
 
   // tie rule: L2 rebuilt so Tapline scores a little higher but costs 10% more per useful result -> Apify wins
   await q(`delete from bk_items where lane = 'L2'; delete from bk_calls where lane = 'L2'; delete from bk_golden where lane = 'L2'`);
