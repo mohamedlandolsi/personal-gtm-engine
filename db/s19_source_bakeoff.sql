@@ -9,7 +9,8 @@
 --   bk_purge_person_raw()
 --   bk_queue_name_ambiguous()
 --   helpers bk_norm_domain(), bk_norm_name(), bk_norm_url(), bk_size_band(), bk_place(),
---     bk_country_norm(), bk_title_strength(), bk_same_company(), bk_person_key(), bk_person_ambiguous()
+--     bk_country_norm(), bk_title_strength(), bk_same_company(), bk_person_key(), bk_person_ambiguous(),
+--     bk_neutral_url(), bk_neutral_text()
 --   views v_bk_budget, v_bk_inputs, v_bk_arm_stats, v_bk_overlap, v_bk_fill, v_bk_pregate,
 --     v_bk_quality, v_bk_downstream, v_bk_scorecard, v_bk_label_queue
 -- Golden sets are filled by db/s19_golden.sql (code only; the rows never enter the repo).
@@ -337,6 +338,26 @@ create or replace function bk_norm_url(t text) returns text
 language sql immutable as $$
   select nullif(rtrim(split_part(split_part(regexp_replace(regexp_replace(lower(trim(coalesce(t, ''))),
     '^[a-z]+://', ''), '^www\.', ''), '?', 1), '#', 1), '/'), '')
+$$;
+
+-- Blind labels (ADR-149): the vendors write the same LinkedIn page and the same job text in their own way, which
+-- alone gives the arm away. These two put every source in one form; v_bk_label_queue is the only user.
+-- Link: one host, no tracking, a job as /jobs/view/<id>/. A link to any other site is left as it is.
+create or replace function bk_neutral_url(t text) returns text
+language sql immutable as $$
+  select case
+    when t !~* '^https?://([a-z0-9-]+\.)*linkedin\.com(/|\?|#|$)' then t
+    when t ~* '/jobs/view/([^/?#]*-)?[0-9]+([/?#]|$)'
+      then 'https://www.linkedin.com/jobs/view/' || substring(t from '/jobs/view/(?:[^/?#]*-)?([0-9]+)(?:[/?#]|$)') || '/'
+    else 'https://www.linkedin.com' || rtrim(regexp_replace(t, '^https?://[^/?#]+([^?#]*).*$', '\1', 'i'), '/') || '/' end
+$$;
+
+-- Text: HTML codes decoded, list bullets dropped, every run of blanks and line breaks is one space.
+create or replace function bk_neutral_text(t text) returns text
+language sql immutable as $$
+  select nullif(btrim(regexp_replace(translate(regexp_replace(
+    replace(replace(replace(replace(replace(replace(t, '&nbsp;', ' '), '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&#39;', ''''), '&amp;', '&'),
+    '(^|\n)\s*[-*\u2022\u00b7]\s+', E'\n', 'g'), chr(160), ' '), '\s+', ' ', 'g')), '')
 $$;
 
 -- LinkedIn size bands; L2 size is scored on the band, never on the exact count.
@@ -837,11 +858,13 @@ from b
 left join win on win.lane = b.lane and win.bracket = b.bracket and win.arm = b.arm;
 
 -- Blind label queue: no provider, arm or item_id (ADR-149). The console saves by blind_code.
+-- Links and texts go through bk_neutral_url() and bk_neutral_text(). L3 shows no description: one news arm repeats the
+-- title there and the other returns a summary. Posts stay recognizable by their link, which the labeler needs.
 create or replace view v_bk_label_queue as
 select l.blind_code, i.lane, i.company_name, i.company_domain, i.employee_count, i.country,
-       i.title, i.posted_at, i.source_url,
+       i.title, i.posted_at, bk_neutral_url(i.source_url) as source_url,
        jsonb_strip_nulls(jsonb_build_object(
-         'description', left(i.fields->>'description', 600),
+         'description', case when i.lane <> 'L3' then left(bk_neutral_text(i.fields->>'description'), 600) end,
          'location',    i.fields->>'location',
          'publisher',   i.fields->>'publisher',
          'person_name', i.person_name,

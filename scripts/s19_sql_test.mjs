@@ -70,8 +70,8 @@ await q(migration);
 const before = await objs();
 await q(migration);
 const after = await objs();
-check('migration runs twice; second run is a no-op (12 tables, 10 views, 17 functions, 10 queries, 2 caps)',
-  JSON.stringify(before) === JSON.stringify(after) && after.tables === 12 && after.views === 10 && after.fns === 17 &&
+check('migration runs twice; second run is a no-op (12 tables, 10 views, 19 functions, 10 queries, 2 caps)',
+  JSON.stringify(before) === JSON.stringify(after) && after.tables === 12 && after.views === 10 && after.fns === 19 &&
   after.queries === 10 && after.caps === 2 && after.places > 150, { before, after });
 const qs = await q(`select query_id, params->>'keywords' as k, params->>'location' as l, (params->>'depth')::int as d,
   params->>'posted_within' as w from bk_queries order by query_id`);
@@ -278,6 +278,31 @@ try {
     pi['apify_curious/t19-unk'].qualified_new === true && pi['apify_curious/t19-unk'].industry_from_page === false &&
     pi['apify_curious/t19-staff'].industry_ok === false && pi['apify_curious/t19-rec'].industry_from_page === true, pi);
   await q('rollback to savepoint ind');
+
+  // ---------- blind label queue: the same job reads the same from every source -------------------------
+  await q('savepoint neu');
+  const qi = async (code, cid, arm, provider, o) => {
+    await item(cid, { ...L1, provider, arm, qid: 'L1-Q01', key: 'job:t19-neu', li: 't19-neu', title: 'GTM Engineer', posted: today, ...o });
+    await q(`insert into bk_labels (item_id, blind_code) select max(item_id), $1 from bk_items`, [code]);
+  };
+  await qi('t19neu01', cCur, 'apify_curious', 'apify', { url: 'https://nl.linkedin.com/jobs/view/gtm-engineer-2-at-t19-4498517224?position=35&refId=x%3D',
+    fields: { t19: true, description: '- Sales &amp; Ops\n\n\nYou will: \n- call people\n- A&nbsp;B' } });
+  await qi('t19neu02', cDet, 'tapline_details', 'tapline', { url: 'https://www.linkedin.com/jobs/view/gtm-engineer-2-at-t19-4498517224',
+    fields: { t19: true, description: 'Sales & Ops\n\nYou will:\ncall people\nA B' } });
+  await qi('t19neu03', cCur, 'apify_news', 'apify', { lane: 'L3', key: 'art:t19-neu', url: 'https://news-t19.test/a?id=7', fields: { t19: true, publisher: 'news-t19.test', description: 'GTM Engineer' } });
+  const nq = Object.fromEntries((await q(`select * from v_bk_label_queue where blind_code like 't19neu%'`)).map(r => [r.blind_code, r]));
+  const face = r => JSON.stringify([r.title, r.source_url, r.facts]);
+  check('v_bk_label_queue: one job from two vendors shows the same link and text',
+    face(nq.t19neu01) === face(nq.t19neu02) && nq.t19neu01.source_url === 'https://www.linkedin.com/jobs/view/4498517224/' &&
+    nq.t19neu01.facts.description === 'Sales & Ops You will: call people A B', [nq.t19neu01, nq.t19neu02]);
+  check('v_bk_label_queue: L3 shows no description, keeps the publisher and the full article link',
+    !('description' in nq.t19neu03.facts) && nq.t19neu03.facts.publisher === 'news-t19.test' && nq.t19neu03.source_url === 'https://news-t19.test/a?id=7', nq.t19neu03);
+  const nu = await one(`select bk_neutral_url('https://www.linkedin.com/posts/t19_x-activity-12-Ab?utm=1') as post, bk_neutral_url('https://de.linkedin.com/company/t19/') as co,
+    bk_neutral_url('https://linkedin.com.t19.test/jobs/view/1') as fake, bk_neutral_url(null) as none, bk_neutral_text('  ') as blank, bk_neutral_text('a - b') as dash`);
+  check('bk_neutral_url and bk_neutral_text: posts and company pages keep their path, look-alike hosts and nulls are left alone',
+    nu.post === 'https://www.linkedin.com/posts/t19_x-activity-12-Ab/' && nu.co === 'https://www.linkedin.com/company/t19/' &&
+    nu.fake === 'https://linkedin.com.t19.test/jobs/view/1' && nu.none === null && nu.blank === null && nu.dash === 'a - b', nu);
+  await q('rollback to savepoint neu');
 
   // ---------- v_bk_fill -----------------------------------------------------------------
   const fill = await one(`select * from v_bk_fill where lane = 'L1' and arm = 'tapline_details'`);
