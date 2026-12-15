@@ -1,0 +1,910 @@
+{
+  "name": "BK Apify Run",
+  "description": "Sprint 19 Lab sub-workflow: budget guard, Apify actor run with maxTotalChargeUsd, poll (abort after 10), copy dataset items to bk_raw, one bk_calls row per run. Never errors on a provider status.",
+  "nodes": [
+    {
+      "id": "6fa3794e-6a5e-4a11-9161-4aaaa83c280f",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "run_id",
+              "type": "string"
+            },
+            {
+              "name": "lane",
+              "type": "string"
+            },
+            {
+              "name": "arm",
+              "type": "string"
+            },
+            {
+              "name": "query_id",
+              "type": "string"
+            },
+            {
+              "name": "actor",
+              "type": "string"
+            },
+            {
+              "name": "input",
+              "type": "object"
+            },
+            {
+              "name": "max_usd",
+              "type": "number"
+            },
+            {
+              "name": "max_items",
+              "type": "number"
+            },
+            {
+              "name": "is_person",
+              "type": "boolean"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c4bd9b7d-bac2-48c9-9782-9bf523c066f3",
+      "name": "Guard",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select bk_guard('apify', $1::numeric) as remaining",
+        "options": {
+          "queryReplacement": "={{ [ Number($json.max_usd) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "id": "0507984c-d0ca-47ab-966b-6792ff5365c1",
+      "name": "Start Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/{{ $(\"When Executed by Another Workflow\").item.json.actor }}/runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "={{ $(\"When Executed by Another Workflow\").item.json.max_usd }}"
+            },
+            {
+              "name": "waitForFinish",
+              "value": "60"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($(\"When Executed by Another Workflow\").item.json.input || {}) }}",
+        "options": {
+          "timeout": 90000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify API"
+        }
+      }
+    },
+    {
+      "id": "ff22db3f-d9cc-41e7-bad7-2fac84a953a3",
+      "name": "Run State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rid",
+              "name": "apify_run_id",
+              "value": "={{ $json.data ? $json.data.id : \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "st",
+              "name": "status",
+              "value": "={{ $json.data ? $json.data.status : \"START_FAILED\" }}",
+              "type": "string"
+            },
+            {
+              "id": "run",
+              "name": "run",
+              "value": "={{ $json.data || {} }}",
+              "type": "object"
+            },
+            {
+              "id": "polls",
+              "name": "polls",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "err",
+              "name": "start_error",
+              "value": "={{ $json.error ? ($json.error.message || $json.error.type || \"start failed\") : \"\" }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "69258f99-1e9b-448d-8881-ad904c5ecf7e",
+      "name": "Finished?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ [\"SUCCEEDED\", \"FAILED\", \"ABORTED\", \"TIMED-OUT\", \"START_FAILED\"].includes($json.status) || Number($json.polls) >= 10 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "226b626e-dc70-4651-b979-3854617ade2b",
+      "name": "Still Running?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ ![\"SUCCEEDED\", \"FAILED\", \"ABORTED\", \"TIMED-OUT\", \"START_FAILED\"].includes($json.status) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "1242b65f-3dea-4269-9d16-339462a1162c",
+      "name": "Abort Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.apify_run_id }}/abort",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify API"
+        }
+      }
+    },
+    {
+      "id": "2ded831f-012f-468b-8b05-a81cd174123b",
+      "name": "Aborted State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1540,
+        80
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rid",
+              "name": "apify_run_id",
+              "value": "={{ $(\"Still Running?\").item.json.apify_run_id }}",
+              "type": "string"
+            },
+            {
+              "id": "st",
+              "name": "status",
+              "value": "ABORTED_POLL_LIMIT",
+              "type": "string"
+            },
+            {
+              "id": "run",
+              "name": "run",
+              "value": "={{ $json.data || $(\"Still Running?\").item.json.run }}",
+              "type": "object"
+            },
+            {
+              "id": "polls",
+              "name": "polls",
+              "value": "={{ $(\"Still Running?\").item.json.polls }}",
+              "type": "number"
+            },
+            {
+              "id": "err",
+              "name": "start_error",
+              "value": "aborted after 10 polls",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cdaeead6-e966-4dff-a17b-d8578670b5b1",
+      "name": "Final State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1760,
+        200
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "include": "all",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ds",
+              "name": "dataset_id",
+              "value": "={{ ($json.run && $json.run.defaultDatasetId) || \"none\" }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9031a326-2a10-41f2-80eb-ef249302a705",
+      "name": "Wait 15s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        520
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "webhookId": "e9af414c-c2d5-47d7-b9fc-18baba7941ac"
+    },
+    {
+      "id": "2106286c-79eb-45fe-8098-9655fa698b21",
+      "name": "Poll Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        520
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.apify_run_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "waitForFinish",
+              "value": "60"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 90000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify API"
+        }
+      }
+    },
+    {
+      "id": "8cabfff0-1fd9-41ab-ab0c-020add097df3",
+      "name": "Poll State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1540,
+        520
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rid",
+              "name": "apify_run_id",
+              "value": "={{ $(\"Wait 15s\").item.json.apify_run_id }}",
+              "type": "string"
+            },
+            {
+              "id": "st",
+              "name": "status",
+              "value": "={{ $json.data ? $json.data.status : $(\"Wait 15s\").item.json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "run",
+              "name": "run",
+              "value": "={{ $json.data || $(\"Wait 15s\").item.json.run }}",
+              "type": "object"
+            },
+            {
+              "id": "polls",
+              "name": "polls",
+              "value": "={{ $runIndex + 1 }}",
+              "type": "number"
+            },
+            {
+              "id": "err",
+              "name": "start_error",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a8147203-e288-46bf-8b92-c181169bdf3b",
+      "name": "Get Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1980,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.dataset_id }}/items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "clean",
+              "value": "true"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $(\"When Executed by Another Workflow\").item.json.max_items }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify API"
+        }
+      }
+    },
+    {
+      "id": "705caa9d-556f-4039-a1a5-bbea7481a078",
+      "name": "Shape Call",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2200,
+        200
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "run_id",
+              "value": "={{ $(\"When Executed by Another Workflow\").item.json.run_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "query_id",
+              "value": "={{ $(\"When Executed by Another Workflow\").item.json.query_id || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "lane",
+              "value": "={{ $(\"When Executed by Another Workflow\").item.json.lane }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "provider",
+              "value": "apify",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "arm",
+              "value": "={{ $(\"When Executed by Another Workflow\").item.json.arm }}",
+              "type": "string"
+            },
+            {
+              "id": "a6",
+              "name": "target",
+              "value": "={{ $(\"When Executed by Another Workflow\").item.json.actor }}",
+              "type": "string"
+            },
+            {
+              "id": "a7",
+              "name": "request",
+              "value": "={{ $(\"When Executed by Another Workflow\").item.json.input || {} }}",
+              "type": "object"
+            },
+            {
+              "id": "a8",
+              "name": "page",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "a9",
+              "name": "http_status",
+              "value": "={{ Number($json.statusCode || 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "b1",
+              "name": "ok",
+              "value": "={{ $(\"Final State\").item.json.status === \"SUCCEEDED\" }}",
+              "type": "boolean"
+            },
+            {
+              "id": "b2",
+              "name": "error",
+              "value": "={{ $(\"Final State\").item.json.status === \"SUCCEEDED\" ? \"\" : ($(\"Final State\").item.json.status + \" \" + JSON.stringify(($(\"Final State\").item.json.run || {}).chargedEventCounts || {}) + \" \" + ($(\"Final State\").item.json.start_error || \"\")).trim().slice(0, 500) }}",
+              "type": "string"
+            },
+            {
+              "id": "b3",
+              "name": "latency_ms",
+              "value": "={{ ($(\"Final State\").item.json.run || {}).startedAt && ($(\"Final State\").item.json.run || {}).finishedAt ? DateTime.fromISO($(\"Final State\").item.json.run.finishedAt).toMillis() - DateTime.fromISO($(\"Final State\").item.json.run.startedAt).toMillis() : 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "b4",
+              "name": "raw",
+              "value": "={{ Array.isArray($json.body) ? $json.body.slice(0, Number($(\"When Executed by Another Workflow\").item.json.max_items || 1000)) : [] }}",
+              "type": "array"
+            },
+            {
+              "id": "b5",
+              "name": "items_returned",
+              "value": "={{ Array.isArray($json.body) ? Math.min($json.body.length, Number($(\"When Executed by Another Workflow\").item.json.max_items || 1000)) : 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "b6",
+              "name": "credits",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "b7",
+              "name": "usd_actual",
+              "value": "={{ Number(($(\"Final State\").item.json.run || {}).usageTotalUsd || 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "b8",
+              "name": "apify_run_id",
+              "value": "={{ $(\"Final State\").item.json.apify_run_id || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "b9",
+              "name": "is_person",
+              "value": "={{ $(\"When Executed by Another Workflow\").item.json.is_person === true }}",
+              "type": "boolean"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8c923110-6d41-4943-9c9a-ce00677214a3",
+      "name": "Log Call",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with j as (select $1::jsonb as j),\nc as (\n  insert into bk_calls (run_id, query_id, lane, provider, arm, target, request, page, http_status, ok, error,\n                        latency_ms, items_returned, credits, usd_actual, apify_run_id)\n  select j->>'run_id', nullif(j->>'query_id', ''), j->>'lane', j->>'provider', j->>'arm', j->>'target',\n         coalesce(j->'request', '{}'::jsonb), coalesce((j->>'page')::int, 1), (j->>'http_status')::int,\n         coalesce((j->>'ok')::boolean, false), nullif(j->>'error', ''), (j->>'latency_ms')::int,\n         coalesce((j->>'items_returned')::int, 0), coalesce((j->>'credits')::numeric, 0),\n         coalesce((j->>'usd_actual')::numeric, 0), nullif(j->>'apify_run_id', '')\n  from j\n  returning call_id\n),\nr as (\n  -- L1 to L3: person keys (employees, jobPoster*, recruiter*) are stripped before storage (ADR-151); L4/L5 keep is_person payloads\n  insert into bk_raw (call_id, item, is_person)\n  select c.call_id,\n         case when j.j->>'lane' in ('L1', 'L2', 'L3') then bk_strip_person(x) else x end,\n         coalesce((j.j->>'is_person')::boolean, false)\n  from c cross join j cross join lateral jsonb_array_elements(coalesce(j.j->'raw', '[]'::jsonb)) as x\n  returning 1\n)\nselect c.call_id, (select count(*) from r)::int as raw_rows from c",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "id": "003afe80-ff61-49a2-b90b-9b2052502c2f",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "call_id",
+              "value": "={{ Number($json.call_id) }}",
+              "type": "number"
+            },
+            {
+              "id": "r2",
+              "name": "ok",
+              "value": "={{ $(\"Shape Call\").item.json.ok }}",
+              "type": "boolean"
+            },
+            {
+              "id": "r3",
+              "name": "status",
+              "value": "={{ $(\"Final State\").item.json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "r4",
+              "name": "items_returned",
+              "value": "={{ $(\"Shape Call\").item.json.items_returned }}",
+              "type": "number"
+            },
+            {
+              "id": "r5",
+              "name": "usd_actual",
+              "value": "={{ $(\"Shape Call\").item.json.usd_actual }}",
+              "type": "number"
+            },
+            {
+              "id": "r6",
+              "name": "apify_run_id",
+              "value": "={{ $(\"Shape Call\").item.json.apify_run_id }}",
+              "type": "string"
+            },
+            {
+              "id": "r7",
+              "name": "raw_rows",
+              "value": "={{ Number($json.raw_rows) }}",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "653fc714-f08c-4393-a0fd-4f8c02fb0129",
+      "name": "Sticky Note 2e45573a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## BK Apify Run (Sprint 19, Lab)\nOne logging path for every Apify actor run (ADR-147).\n1. Guard: bk_guard() with max_usd. Over the cap it raises and the run stops.\n2. Start with maxTotalChargeUsd (hard spend cap) and waitForFinish=60.\n3. Poll every 15 s; after 10 polls the run is aborted and logged ok=false.\n4. Dataset items are copied to bk_raw now: Apify keeps datasets 7 days.\nCalled by GTM Source Bake-off with at most 2 runs at once. Never run in production mode by Claude.",
+        "color": 5
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard": {
+      "main": [
+        [
+          {
+            "node": "Start Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Run": {
+      "main": [
+        [
+          {
+            "node": "Run State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run State": {
+      "main": [
+        [
+          {
+            "node": "Finished?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finished?": {
+      "main": [
+        [
+          {
+            "node": "Still Running?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still Running?": {
+      "main": [
+        [
+          {
+            "node": "Abort Run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Final State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Abort Run": {
+      "main": [
+        [
+          {
+            "node": "Aborted State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aborted State": {
+      "main": [
+        [
+          {
+            "node": "Final State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final State": {
+      "main": [
+        [
+          {
+            "node": "Get Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 15s": {
+      "main": [
+        [
+          {
+            "node": "Poll Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Run": {
+      "main": [
+        [
+          {
+            "node": "Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll State": {
+      "main": [
+        [
+          {
+            "node": "Finished?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Items": {
+      "main": [
+        [
+          {
+            "node": "Shape Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Call": {
+      "main": [
+        [
+          {
+            "node": "Log Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Call": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "active": false,
+  "isArchived": false,
+  "pinData": {}
+}

@@ -135,6 +135,20 @@ What each sprint shipped, what is proven live and what is still open (Neon, 2026
 | Live | 6 sample-list drafts, 3 of the first 4 reviewed approved (n = 4). Sample rows opened by hand against their source pages: 6 of 6 correct in the hand test; on the first run 9 of 9 opened, 2 moved from an aggregator to the original article, 1 date corrected. The first lane A rubric passed 0 of 3 hand-test startups (scores 44, 51, 48); after ADR-143, 2 of 3 were inserted (73, 58). 13 database test cases on a Neon branch. 2 jobs routed, both later found closed, which led to ADR-145 |
 | Open | The two-week lane A approval number, to fill on 2026-12-03 |
 
+## Sprint 19: source bake-off
+
+Tapline and Apify, side by side on the same frozen inputs in five lanes, in three unpublished Lab workflows and `bk_` tables (ADR-146). Every call and its cost is logged in Neon and checked against each vendor's own meter. Spend: Apify $2.65 of a $3.00 cap, Tapline 1,344 of 2,500 credits (Neon, 2026-12-15).
+
+| Lane | Winner | Score | Why |
+|---|---|---|---|
+| L1 hiring signals | Tapline | 98.0 vs 77.1 | Same accuracy, about 4x cheaper per useful company at list price; company overlap 0.94 |
+| L2 company facts | Tapline | 96.4 vs 81.1 | Same accuracy, about 10x cheaper |
+| L3 triggers | Tapline LinkedIn posts | 95.2 | Both news searches under the 70% precision floor |
+| L4 decision maker | Apify | 91.3 vs 62.5 | Right person in the top 3: 80% vs 48% |
+| L5 contact check | Apify | 100 vs 50.7 | Logged-out Tapline profiles carry no title |
+
+The top 30 hiring-signal companies went through the real engine: 4 became accounts, all at 61, none at the 65 needed for a production lane. So no new engine source yet (ADR-153). Labels are Claude's blind labels, and four scoring rules changed after the runs; ADR-149 lists them.
+
 ## Screenshots
 
 **Review console**: the queue, one draft with its Clay trigger, and the run history.
@@ -248,13 +262,15 @@ workflows/                    sanitized n8n exports (import these; see Known lim
   gtm_hubspot_sync.json       every 30 min: Neon outbox to HubSpot, deal stages back
   hubspot_upsert_record.json  sub-workflow: update, adopt or create one HubSpot record
   retired/                    workflows replaced by the console (Discord digest)
+  lab/                        Sprint 19 source bake-off: runner and two vendor sub-workflows (never published)
 gtm-console/                  Next.js review console (see gtm-console/README.md)
-db/schema.sql                 Neon tables, views and functions (HubSpot layer and Sprints 14 to 18 included)
+db/schema.sql                 Neon tables, views and functions (HubSpot layer and Sprints 14 to 19 included)
 db/s13_*.sql, db/s14_*.sql    migrations for databases created before Sprint 13 / 14
 db/s15_*.sql                  Sprint 15: lead tracks and gig lane, HubSpot lead track
 db/s16_trigger_checks.sql     Sprint 16: trigger and account checks
 db/s17_agent_ingest.sql       Sprint 17: the Claude agent's write path and ingest log
 db/s18_pipeline_lane.sql      Sprint 18: pipeline lane, sample list, job routing
+db/s19_*.sql                  Sprint 19: source bake-off tables, views and golden sets
 config/config.example.json    the full runtime config (seeded from the sheet, then edited in the console)
 docs/ARCHITECTURE.md          diagrams, workflow map and the daily loop
 docs/SHEET_SCHEMA.md          every tab, its writer and reader
@@ -263,7 +279,8 @@ docs/ADR.md                   architecture decisions
 docs/SPEC.md                  original specification
 scripts/s14/                  Sprint 14 Code node bodies, as live in n8n, plus build and check scripts
 scripts/s15/                  Sprint 15 source spike, spec, engine and gig Code node bodies with their tests
-scripts/s13_sql_test.mjs      offline SQL tests (PGlite), also s14, s15 and s16_sql_test.mjs
+scripts/s19/                  Sprint 19 Lab node bodies, as live in n8n, and the drift check
+scripts/s13_sql_test.mjs      offline SQL tests (PGlite), also s14, s15, s16 and s19_sql_test.mjs
 scripts/check_*.mjs           CI checks: node bodies compile, no secrets or real emails
 scripts/sanitize_workflows.py strips IDs, emails and secrets from n8n exports
 .env.example                  environment variables the workflows read

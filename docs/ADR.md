@@ -136,6 +136,14 @@ Consolidated from every ADR in the project docs (SPEC, Roadmap, Sprint 1 to 7 gu
 | ADR-143 | Lane A need score counts sales people, not "no sales hire" | Accepted |
 | ADR-144 | Sample rows may name the buyer when the trigger article does | Accepted |
 | ADR-145 | Lane E routes a job only after a seniority gate and an open-posting check | Accepted |
+| ADR-146 | The source bake-off runs in Lab workflows and `bk_` tables; the engine is untouched | Accepted |
+| ADR-147 | One logging path per provider | Accepted |
+| ADR-148 | Hard caps and reconciliation against the vendor meters | Accepted |
+| ADR-149 | Fairness protocol, pre-registered weights, and the rule changes made after the runs | Accepted |
+| ADR-150 | Cost is compared at list price, with a pay-as-you-go sensitivity | Accepted |
+| ADR-151 | Person data in the bake-off is minimal and purged | Accepted |
+| ADR-152 | Logged-out LinkedIn data through third-party APIs, read-only and time-boxed | Accepted |
+| ADR-153 | Lane winners of the source bake-off, and no new engine source yet | Accepted |
 
 ---
 
@@ -1065,6 +1073,78 @@ Consolidated from every ADR in the project docs (SPEC, Roadmap, Sprint 1 to 7 gu
 **Alternatives:** An `agent_job_decisions` table and a dismiss button on the "Jobs to apply to" card. Deferred: with 2 jobs so far it is not worth a migration; revisit if dead jobs still reach the card.
 **Trade-offs / consequences:** LinkedIn-only postings and pages without a visible date are now skipped, so some real openings are lost. A stricter 3-year cutoff also drops "2 to 3 years" stretch roles. Fewer, live jobs beat a card of dead links.
 **Source:** Sprints/Sprint 18 - Pipeline Lane and Agent Fixes Guide.md (section 9 case 27, section 12, where it is labelled ADR-144); GTM lead digest prompt v4 (scheduled task, 2026-11-22)
+
+## ADR-146: The source bake-off runs in Lab workflows and `bk_` tables; the engine is untouched
+**Status:** Accepted (2026-12-01)
+**Context:** Sprint 19 compares Tapline and Apify as data sources. The engine is a 93-node manual workflow with live Sheets, Neon and HubSpot syncs, so test rows inside it would pollute `accounts` and `ops`.
+**Decision:** Three workflows in the n8n folder "5 Lab" (`BK Tapline Call`, `BK Apify Run`, `GTM Source Bake-off`), never published, and `bk_` tables in Neon (`db/s19_source_bakeoff.sql`). The only bridge into the engine is a promotion through `seed_accounts` with `source = bakeoff_s19`.
+**Alternatives:** New source nodes inside the engine; a Node script in the repo (faster to change, but not the n8n stack); Claude calling the two vendor connectors directly (no repeatable timing or cost ledger).
+**Trade-offs / consequences:** Three more workflows to maintain, and a winning source still needs wiring into the engine later.
+**Source:** Sprints/Sprint 19 - Tapline vs Apify Bake-off Plan.md (section 13)
+
+## ADR-147: One logging path per provider
+**Status:** Accepted (2026-12-01)
+**Context:** A fair cost comparison needs every request counted the same way.
+**Decision:** Every Tapline request and every Apify run goes through its sub-workflow, which checks the budget (`bk_guard`), writes `bk_calls` and stores the raw items. Same idea as the agent's single write path (ADR-133).
+**Trade-offs / consequences:** The Execute Workflow overhead adds to the measured latency of both providers equally, so latency is compared inside the lab only, never against vendor claims.
+**Source:** Sprints/Sprint 19 - Tapline vs Apify Bake-off Plan.md (section 13)
+
+## ADR-148: Hard caps and reconciliation against the vendor meters
+**Status:** Accepted (2026-12-01)
+**Context:** Apify ran on the $5 free plan, shared with the job-search actors; Tapline credits were prepaid.
+**Decision:** Caps of $3.00 for Apify and 2,500 credits for Tapline, `maxTotalChargeUsd` on every Apify start. Balances are read before and after each run and must match the ledger; spend between runs (the scheduled Claude digest) is recorded as outside spend, and only an in-run mismatch fails a run.
+**Trade-offs / consequences:** L4 people search was sized small (25 accounts) and round 2 covered L1 only. Final spend: Apify $2.6471, Tapline 1,344 credits. Tapline matched its meter exactly in 7 of 8 main runs; the L4 run shows 17 credits more on the meter than in the ledger, unexplained.
+**Source:** Sprints/Sprint 19 - Tapline vs Apify Bake-off Plan.md (section 13); Sprints/Sprint 19 - Bake-off Report.md (section 9)
+
+## ADR-149: Fairness protocol, pre-registered weights, and the rule changes made after the runs
+**Status:** Accepted (2026-12-01), amended 2026-12-04 to 2026-12-15
+**Context:** A vendor comparison is only credible if the inputs, scoring and decision rules are fixed before the results are seen, and if every later change is written down.
+**Decision:** Frozen queries, same window and depth, alternating order, identical enrichment inputs, one normalizer, blind labels, and weights and decision rules fixed before the first run (plan section 9). Changes after that point, each written before anyone read a label-based score:
+- L3 and L4 query templates and the L5 rule for masked titles were set after the pilots and frozen before round 1.
+- Link shorteners no longer count as company domains, and L1 labels became 30 per rich arm (round 1 freeze).
+- L1 round 2 ran about 8 days after round 1, at depth 20 so Tapline's 10-job pages could not return more jobs than Apify.
+- The company page industry decides the L1 pre-gate for every arm. Apify's job industry was often a recruiter's client. This change favors Tapline, whose page data it uses, so the report shows both versions; the winner is the same under both.
+- The blind label queue hides vendor fingerprints (`bk_neutral_url`, `bk_neutral_text`) and shows no description for L3.
+- Labels: Claude's blind labels with a verdict count (`bk_label_counts`). A person's label replaces Claude's, and labels Claude saves are never recorded as a person's.
+**Alternatives:** Tuning that would help one vendor (for example Apify's city split) was left out on purpose.
+**Trade-offs / consequences:** Labels are Claude's (two blind passes, accepted by the owner without an item-by-item check, 1 confirmed by him), and L3 is only partly blind because LinkedIn post links are recognizable. The report discloses both.
+**Source:** Sprints/Sprint 19 - Tapline vs Apify Bake-off Plan.md (section 13, ADR-149 notes)
+
+## ADR-150: Cost is compared at list price, with a pay-as-you-go sensitivity
+**Status:** Accepted (2026-12-01)
+**Context:** Tapline credits are prepaid and renew monthly; Apify spend is actual USD on the free tier.
+**Decision:** Tapline credits valued at $0.39 per 1,000 (Starter) in the scorecard, with $1.80 per 1,000 (pay as you go) reported next to it. Apify at its own usage figure. Free-tier Apify prices are higher than paid tiers and the report says so.
+**Trade-offs / consequences:** The cheaper answer depends on the plan: in L1 Tapline is about 4x cheaper per job at list price and about 13% dearer at pay as you go.
+**Source:** Sprints/Sprint 19 - Tapline vs Apify Bake-off Plan.md (section 13)
+
+## ADR-151: Person data in the bake-off is minimal and purged
+**Status:** Accepted (2026-12-01), purge done 2026-12-15
+**Context:** L4 and L5 look up people at accounts already in the CRM.
+**Decision:** `bk_items` keeps only name, title, employer, profile slug and match flags. Raw person payloads are deleted by `bk_purge_person_raw()` at close-out. No `bk_` data in the repo.
+**Trade-offs / consequences:** No re-analysis of raw person data after the sprint.
+**Source:** Sprints/Sprint 19 - Tapline vs Apify Bake-off Plan.md (section 13)
+
+## ADR-152: Logged-out LinkedIn data through third-party APIs, read-only and time-boxed
+**Status:** Accepted (2026-12-01)
+**Context:** The Sprint 7 contact finder avoided LinkedIn scrapers because of LinkedIn's terms; job search lanes already read LinkedIn's public guest job search.
+**Decision:** Allowed for this evaluation only: no login, no cookies, read-only, public pages. Production use needs its own ADR per data type (jobs and company pages are lower risk than people).
+**Trade-offs / consequences:** Vendor or platform changes can break a lane without notice, and some clients will not accept LinkedIn-derived data. The report shows the non-LinkedIn arms (news) separately.
+**Source:** Sprints/Sprint 19 - Tapline vs Apify Bake-off Plan.md (section 13)
+
+## ADR-153: Lane winners of the source bake-off, and no new engine source yet
+**Status:** Accepted (2026-12-15)
+**Context:** Sprint 19 scored both providers in five lanes and promoted the top 30 companies of the hiring-signal lane into the engine. Rule 9.3.4 of the plan requires at least 5 of those 30 to become accounts at 65 or more before a lane goes to production.
+**Decision:** Lane winners:
+- L1 hiring signals: Tapline (98.0 vs 77.1 rich, 92.7 vs 44.2 cheap). Same accuracy, about 4x cheaper per useful company at list price.
+- L2 company facts: Tapline (96.4 vs 81.1). Same accuracy, about 10x cheaper.
+- L3 triggers: Tapline LinkedIn company posts (95.2). Both news searches were under the 70% precision floor.
+- L4 decision maker: Apify (91.3 vs 62.5). Hit@3 0.80 vs 0.48.
+- L5 contact check: Apify (100 vs 50.7). Logged-out Tapline profiles carry no title.
+
+The promotion wrote 4 of 30 companies as accounts, all at 61 and none at 65 or more. 22 were rejected by the engine's industry include list and 4 by its keyword list. So no new company source is wired in Sprint 20; the Claude digest stays the main lane. Candidates for later, each needing its own ADR under ADR-152: Tapline company data and posts for enrichment of existing accounts, and Apify people search and profile checks for contacts. The Lab workflows stay unpublished for re-tests.
+**Alternatives:** Wire the L1 winner anyway (rejected: it fails the pre-registered gate); widen the engine's industry and keyword match first and rerun the promotion (possible later, but it changes the ICP, not the vendor).
+**Trade-offs / consequences:** L1 overlap between the providers was 0.94, so the job lane is a price choice, not a coverage choice. Samples are small (20 to 30 labels per arm) and the labels are Claude's. The cost edge holds only on a Tapline plan.
+**Source:** Sprints/Sprint 19 - Bake-off Report.md; Neon views `v_bk_scorecard`, `v_bk_quality`, `v_bk_downstream` (2026-12-15)
 
 ---
 

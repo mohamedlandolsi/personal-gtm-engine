@@ -1,0 +1,1693 @@
+{
+  "name": "GTM Source Bake-off",
+  "description": "Sprint 19 Lab runner, manual only: one lane per run, request specs per input x arm, provider calls through BK Tapline Call / BK Apify Run, follow-ups, normalize into bk_items, balances and reconciliation.",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "8ad329f8-47ce-4118-81e1-adb86497d722",
+      "name": "Start Bake-off Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "lane",
+              "value": "L1",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "round",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "s3",
+              "name": "kind",
+              "value": "main",
+              "type": "string"
+            },
+            {
+              "id": "s4",
+              "name": "arms",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "s5",
+              "name": "depth",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "s6",
+              "name": "input_limit",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "s7",
+              "name": "followup_cap",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "s8",
+              "name": "top_k",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "s9",
+              "name": "run_suffix",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "s10",
+              "name": "input_override",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "s11",
+              "name": "resume_run",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "46c8eb30-e926-4958-bb07-4efeac021349",
+      "name": "Run Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "lane",
+              "value": "={{ $json.lane }}",
+              "type": "string"
+            },
+            {
+              "id": "r2",
+              "name": "round",
+              "value": "={{ Number($json.round) || 1 }}",
+              "type": "number"
+            },
+            {
+              "id": "r3",
+              "name": "kind",
+              "value": "={{ $json.kind === \"main\" ? \"main\" : \"pilot\" }}",
+              "type": "string"
+            },
+            {
+              "id": "r4",
+              "name": "arms",
+              "value": "={{ $json.arms || ({ L1: \"tapline_basic,tapline_details,apify_valig,apify_curious\", L2: \"tapline_company,apify_company\", L3: \"tapline_news,tapline_posts,apify_news\", L4: \"tapline_people,apify_people\", L5: \"tapline_profile,apify_profile\" })[$json.lane] }}",
+              "type": "string"
+            },
+            {
+              "id": "r5",
+              "name": "depth",
+              "value": "={{ Number($json.depth) > 0 ? Number($json.depth) : (Number($json.round) === 2 ? 25 : 50) }}",
+              "type": "number"
+            },
+            {
+              "id": "r6",
+              "name": "input_limit",
+              "value": "={{ Number($json.input_limit) > 0 ? Number($json.input_limit) : ({ L1: 10, L2: 60, L3: 30, L4: 25, L5: 100 })[$json.lane] }}",
+              "type": "number"
+            },
+            {
+              "id": "r7",
+              "name": "followup_cap",
+              "value": "={{ Number($json.followup_cap) > 0 ? Number($json.followup_cap) : 1000 }}",
+              "type": "number"
+            },
+            {
+              "id": "r8",
+              "name": "top_k",
+              "value": "={{ Number($json.top_k) > 0 ? Number($json.top_k) : 3 }}",
+              "type": "number"
+            },
+            {
+              "id": "r9",
+              "name": "run_id",
+              "value": "={{ String($json.resume_run || \"\").trim() || (\"bk-\" + $now.toFormat(\"yyyyMMdd\") + \"-\" + $json.lane + \"-r\" + (Number($json.round) || 1) + ($json.kind === \"main\" ? \"\" : \"-pilot\") + ($json.run_suffix ? \"-\" + $json.run_suffix : \"\")) }}",
+              "type": "string"
+            },
+            {
+              "id": "r10",
+              "name": "started_day",
+              "value": "={{ String($json.resume_run || \"\").trim() ? String($json.resume_run).trim().replace(/^bk-(\\d{4})(\\d{2})(\\d{2})-.*$/, \"$1-$2-$3\") : $now.toFormat(\"yyyy-MM-dd\") }}",
+              "type": "string"
+            },
+            {
+              "id": "r11",
+              "name": "input_override",
+              "value": "={{ String($json.input_override || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "r12",
+              "name": "resume_run",
+              "value": "={{ String($json.resume_run || \"\").trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fb067678-286c-40b0-ba3a-e40ce98e482a",
+      "name": "Set Run",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.tapline.sh/v1/account/credits",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "94e9259c-273c-44aa-bd08-1ac10958ec28",
+      "name": "Tapline Credits Before",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        304
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Tapline API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.apify.com/v2/users/me/limits",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "6302758a-0299-41d8-bee7-41de4f62f87c",
+      "name": "Apify Limits Before",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        304
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Inputs for one lane ($1 lane, $2 limit, $3 kind, $4 input_override). L2 = 30 golden then L1 companies; L3 = L2 inputs, known triggers first.\n-- L3 params (ADR-149): news_query = '\"<name>\" <first L2 specialty>', or the bare quoted name when the L2 page has none (never the\n-- industry); identical for both news arms. specialties (all, L2 page), industry (L2, else account) and domain (L2, else account)\n-- feed the soft post-filter in Normalize.\n-- L3 and L5 pilots only: a non-empty input_override (comma-separated slugs) picks the inputs: company slugs replace the L2 inputs\n-- for L3, golden profile slugs filter the L5 golden set. Main runs ignore it.\nwith p as (select $1::text as lane, $2::int as lim, $3::text as kind, coalesce($4::text, '') as ov),\nov as (\n  select distinct lower(trim(x)) as key from p cross join lateral regexp_split_to_table(p.ov, ',') as x(x)\n  where p.lane in ('L3', 'L5') and p.kind = 'pilot' and trim(x) <> ''),\nl2prev as (\n  select distinct x.key from bk_runs r cross join p\n  cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.summary->'inputs') = 'array' then r.summary->'inputs' else '[]'::jsonb end) as x(key)\n  where r.lane = 'L2' and r.kind = p.kind and not exists (select 1 from ov)\n  union select ov.key from ov cross join p where p.lane = 'L3'),\nnames as (\n  select distinct on (i.company_li) i.company_li, i.company_name\n  from bk_items i join bk_runs r on r.run_id = i.run_id cross join p\n  where r.kind = p.kind and i.company_li is not null and i.company_name is not null\n  order by i.company_li, (i.lane = 'L2') desc, i.item_id desc),\nl1co as (\n  select i.company_li as key, max(i.company_name) as name\n  from bk_items i join bk_runs r on r.run_id = i.run_id cross join p\n  where i.lane = 'L1' and r.kind = p.kind and i.company_li is not null\n    and i.company_li not in (select key from bk_golden where lane = 'L2')\n  group by i.company_li),\nl3x as (\n  select l.key, coalesce(n.company_name, g2.truth->>'company_name', a3.company_name) as name,\n         (select coalesce(jsonb_agg(lower(trim(sp.v)) order by sp.o) filter (where nullif(trim(sp.v), '') is not null), '[]'::jsonb)\n          from (select r.item->'specialties' as arr from bk_calls c join bk_raw r on r.call_id = c.call_id join bk_runs rr on rr.run_id = c.run_id cross join p\n                where c.lane = 'L2' and c.ok and rr.kind = p.kind and c.query_id = l.key and jsonb_typeof(r.item->'specialties') = 'array'\n                order by (c.arm = 'tapline_company') desc, c.call_id desc limit 1) s\n          cross join lateral jsonb_array_elements_text(s.arr) with ordinality as sp(v, o)) as specs,\n         lower(coalesce(\n           (select i.industry from bk_items i join bk_runs rr on rr.run_id = i.run_id cross join p\n            where i.lane = 'L2' and rr.kind = p.kind and i.company_li = l.key and i.industry is not null\n            order by (i.arm = 'tapline_company') desc, i.item_id desc limit 1),\n           a3.industry)) as ind,\n         lower(coalesce(\n           (select i.company_domain from bk_items i join bk_runs rr on rr.run_id = i.run_id cross join p\n            where i.lane = 'L2' and rr.kind = p.kind and i.company_li = l.key and i.company_domain is not null\n            order by (i.arm = 'tapline_company') desc, i.item_id desc limit 1),\n           a3.domain)) as dom,\n         case when g3.key is null then 1 else 0 end as grp, md5(l.key) as ord\n  from l2prev l left join names n on n.company_li = l.key\n  left join bk_golden g2 on g2.lane = 'L2' and g2.key = l.key left join bk_golden g3 on g3.lane = 'L3' and g3.key = l.key\n  left join accounts a3 on a3.account_id = g3.truth->>'account_id'),\nsrc as (\n  select 'L1' as lane, q.query_id as key, q.params->>'keywords' as name, q.params, 0 as grp, q.query_id as ord\n  from bk_queries q where q.lane = 'L1' and q.active\n  union all select 'L2', g.key, g.truth->>'company_name', null::jsonb, 0, g.key from bk_golden g where g.lane = 'L2'\n  union all select 'L2', c.key, c.name, null::jsonb, 1, md5(c.key) from l1co c\n  union all select 'L3', x.key, x.name,\n                   jsonb_build_object('news_query', '\"' || x.name || '\"' || coalesce(' ' || (x.specs->>0), ''), 'disambiguator', x.specs->>0,\n                                      'specialties', coalesce(x.specs, '[]'::jsonb), 'industry', x.ind, 'domain', x.dom),\n                   x.grp, x.ord\n    from l3x x\n  -- L4 (ADR-149, set after the pilot): match_name = account name with a bare domain cut to its root and a legal suffix dropped;\n  -- the Brave query is the quoted match_name only (role words made Brave ignore the name), roles rank inside the gated results.\n  union all select 'L4', g.key, a.company_name,\n                   jsonb_build_object('match_name', m.mn, 'domain', lower(a.domain),\n                                      'people_query', 'site:www.linkedin.com/in \"' || m.mn || '\"'), 0, g.key\n    from bk_golden g left join accounts a on a.account_id = g.truth->>'account_id'\n    cross join lateral (select trim(regexp_replace(\n                          regexp_replace(trim(a.company_name), '^(https?://)?(www\\.)?([a-z0-9-]+)\\.[a-z]{2,}(\\.[a-z]{2,})?/?$', '\\3', 'i'),\n                          '[[:space:],]+(ab|gmbh|ag|inc|llc|ltd|limited|plc|sl|sa|sas|srl|bv|oy|as|aps|kg|corp)\\.?$', '', 'i')) as mn) m\n    where g.lane = 'L4'\n  union all select 'L5', g.key, null, null::jsonb, 0, g.key from bk_golden g\n    where g.lane = 'L5' and (not exists (select 1 from ov) or g.key in (select key from ov)))\nselect s.key, s.name, s.params from src s cross join p\nwhere s.lane = p.lane and (s.lane not in ('L3', 'L4') or s.name is not null)\norder by s.grp, s.ord\nlimit (select lim from p)",
+        "options": {
+          "queryReplacement": "={{ [ $(\"Set Run\").first().json.lane, $(\"Set Run\").first().json.input_limit, $(\"Set Run\").first().json.kind, $(\"Set Run\").first().json.input_override ] }}"
+        }
+      },
+      "id": "1f8db14d-0f66-4703-8cf3-fb56ab68cde7",
+      "name": "Load Inputs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1104,
+        304
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build Requests: one spec per input x arm (plan 7.5). L1: odd query ids call Tapline first, even ids Apify first.\n// Apify batch arms: L2 and L3 are one run for all inputs; L4 and L5 run in batches (free-plan item caps). Throws when the lane has no inputs (nothing is written).\nconst run = $('Set Run').first().json;\nconst inputs = $('Load Inputs').all().map(i => i.json).filter(r => r && r.key);\nif (!inputs.length) throw new Error('No inputs for lane ' + run.lane + ' (kind ' + run.kind + '). L2 needs L1 items, L3 needs an L2 run of the same kind.');\nconst arms = String(run.arms || '').split(',').map(s => s.trim()).filter(Boolean);\nconst has = a => arms.includes(a);\nconst depth = Number(run.depth);\nconst pages = Math.ceil(depth / 10);\nconst day = new Date(run.started_day + 'T00:00:00Z');\nconst iso = d => d.toISOString().slice(0, 10);\nconst today = iso(day);\nconst from90 = iso(new Date(day.getTime() - 90 * 864e5));\nconst li = s => 'https://www.linkedin.com/company/' + s + '/';\nconst inUrl = s => 'https://www.linkedin.com/in/' + s + '/';\nconst r4 = x => Math.round(x * 10000) / 10000;\nconst base = { run_id: run.run_id, lane: run.lane };\nconst tap = (arm, query_id, path, query, unit, maxPages, isPerson) =>\n  ({ ...base, provider: 'tapline', arm, query_id, path, query, unit_credits: unit, max_pages: maxPages, is_person: !!isPerson });\nconst apf = (arm, query_id, actor, input, maxUsd, maxItems, isPerson) =>\n  ({ ...base, provider: 'apify', arm, query_id, actor, input, max_usd: r4(maxUsd), max_items: maxItems, is_person: !!isPerson });\nconst specs = [];\n\nif (run.lane === 'L1') {\n  for (const q of inputs) {\n    const p = q.params || {};\n    const tq = { keywords: p.keywords, location: p.location, posted_within: 'past_week' };\n    const t = [], a = [];\n    if (has('tapline_basic')) t.push(tap('tapline_basic', q.key, '/v1/linkedin/jobs/search', tq, 1, pages));\n    if (has('tapline_details')) t.push(tap('tapline_details', q.key, '/v1/linkedin/jobs/search/with-details', tq, 4, pages));\n    if (has('apify_valig')) a.push(apf('apify_valig', q.key, 'valig~linkedin-jobs-scraper',\n      { keywords: p.keywords, location: p.location, datePosted: 'r604800', limit: depth }, depth * 0.0004 + 0.005, depth));\n    if (has('apify_curious')) a.push(apf('apify_curious', q.key, 'curious_coder~linkedin-jobs-scraper',\n      { keywords: p.keywords, location: p.location, datePosted: 'pastWeek', limitPerSource: depth, scrapeCompany: true,\n        autoConvertToAiSearch: false, splitByLocation: false }, depth * 0.002 + 0.01, depth));\n    const odd = Number(String(q.key).replace(/\\D/g, '')) % 2 === 1;\n    specs.push(...(odd ? t.concat(a) : a.concat(t)));\n  }\n}\nif (run.lane === 'L2') {\n  const n = inputs.length;\n  if (has('apify_company')) specs.push(apf('apify_company', '', 'harvestapi~linkedin-company',\n    { companies: inputs.map(i => li(i.key)) }, n * 0.004 + 0.02, n));\n  if (has('tapline_company')) for (const i of inputs) specs.push(tap('tapline_company', i.key, '/v1/linkedin/company', { url: li(i.key) }, 1, 1));\n}\nif (run.lane === 'L3') {\n  const named = inputs.filter(i => i.name);\n  // ADR-149: one query string per company for both news arms, built in Load Inputs ('\"<name>\" <disambiguator>')\n  const nq = i => (i.params && i.params.news_query) || '\"' + i.name + '\"';\n  if (has('apify_news')) specs.push(apf('apify_news', '', 'automation-lab~google-news-scraper',\n    { queries: named.map(nq), publishedAfter: from90, maxArticles: 3, decodeUrls: true },\n    named.length * 3 * 0.0023 + 0.03, named.length * 3));\n  if (has('tapline_news')) for (const i of named) specs.push(tap('tapline_news', i.key, '/v1/brave-search/news',\n    { query: nq(i), date_from: from90, date_to: today }, 5, 1));\n  // tapline_posts makes no call: Normalize reads the L2 company payloads.\n}\nif (run.lane === 'L4') {\n  // apify_people: on the free plan the actor stops at 25 items per run and takes at most 20 companies in all_at_once\n  // (it advises 10 for accurate search); one 25-company run returned 0 items (Dec 9). So the accounts go round-robin into\n  // batches of at most 8 companies, 3 items per company, one run and one bk_calls row per batch (query_id b1, b2...).\n  const nb = Math.max(1, Math.ceil(inputs.length / 8));\n  if (has('apify_people')) for (let b = 0; b < nb; b++) {\n    const part = inputs.filter((_, idx) => idx % nb === b);\n    const maxItems = Math.min(25, Math.max(3, part.length * 3));\n    specs.push(apf('apify_people', 'b' + (b + 1), 'harvestapi~linkedin-company-employees',\n      { companies: part.map(i => li(i.key)), companyBatchMode: 'all_at_once', seniorityLevelIds: ['310', '320', '300', '220'],\n        profileScraperMode: 'Short ($4 per 1k)', maxItems }, maxItems * 0.004 + 0.04, maxItems, true));\n  }\n  if (has('tapline_people')) for (const i of inputs.filter(x => x.name)) specs.push(tap('tapline_people', i.key, '/v1/brave-search/search',\n    { query: (i.params && i.params.people_query) || 'site:www.linkedin.com/in \"' + i.name + '\"' }, 5, 1, true));\n}\nif (run.lane === 'L5') {\n  // apify_profile: batches of at most 10 URLs (query_id p1, p2...): the actor refuses free-plan runs above 10 items and\n  // returns only an error row (16 and 15 URLs, Dec 9). Pay per profile, so batching costs nothing extra.\n  const nb = Math.max(1, Math.ceil(inputs.length / 10));\n  if (has('apify_profile')) for (let b = 0; b < nb; b++) {\n    const part = inputs.filter((_, idx) => idx % nb === b);\n    specs.push(apf('apify_profile', 'p' + (b + 1), 'harvestapi~linkedin-profile-scraper',\n      { urls: part.map(i => inUrl(i.key)), profileScraperMode: 'Profile details no email ($4 per 1k)' }, part.length * 0.004 + 0.016, part.length, true));\n  }\n  if (has('tapline_profile')) for (const i of inputs) specs.push(tap('tapline_profile', i.key, '/v1/linkedin/profile', { url: inUrl(i.key) }, 2, 1, true));\n}\nif (!specs.length) throw new Error('No request specs: check the arms for lane ' + run.lane + ': ' + arms.join(','));\nreturn specs.map(s => ({ json: s }));"
+      },
+      "id": "471749a4-39d2-4b6c-9c36-e416fba0110c",
+      "name": "Build Requests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Open the run row. A resume (Run Settings resume_run = this run_id) reopens an unfinished run of the same lane, round\n-- and kind instead: the original opening balances stay, and a resumes[] entry records this segment's opening balances,\n-- what was already logged, and the balance change since the run started that no logged call explains (crash gap:\n-- unlogged calls plus outside use). Always one row: run_id is null when nothing was opened (the run_id exists and is\n-- not a valid resume), and Release Specs then stops the run. done = arm|query_id pairs that already have a stage-one\n-- call in the run (follow-ups and superseded calls excluded: L1 company look-ups, L4 profile calls); Release Specs\n-- skips them, so a superseded query is called again on every arm.\nwith opened as (\n  insert into bk_runs as b (run_id, lane, round, arms, kind, summary)\n  values ($1, $2, $3::int, string_to_array($4, ','), $5, $6::jsonb)\n  on conflict (run_id) do update set\n    status = 'running',\n    finished_at = null,\n    summary = b.summary || jsonb_build_object('resumes', coalesce(b.summary->'resumes', '[]'::jsonb) || jsonb_build_array(jsonb_build_object(\n      'resumed_at', now(),\n      'prior_status', b.status,\n      'specs', excluded.summary->'specs',\n      'tapline_before', excluded.summary->'tapline_before',\n      'apify_before', excluded.summary->'apify_before',\n      'tapline_logged_before', (select coalesce(sum(credits), 0) from bk_calls where run_id = b.run_id),\n      'apify_logged_before', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = b.run_id),\n      'tapline_gap', (b.summary->>'tapline_before')::numeric - (excluded.summary->>'tapline_before')::numeric\n                     - (select coalesce(sum(credits), 0) from bk_calls where run_id = b.run_id),\n      'apify_gap', (excluded.summary->>'apify_before')::numeric - (b.summary->>'apify_before')::numeric\n                   - (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = b.run_id))))\n  where excluded.summary->'settings'->>'resume_run' = b.run_id\n    and b.status in ('running', 'failed') and b.lane = excluded.lane and b.round = excluded.round and b.kind = excluded.kind\n  returning b.run_id\n)\nselect (select run_id from opened) as run_id,\n       (select coalesce(jsonb_agg(distinct c.arm || '|' || coalesce(c.query_id, '')), '[]'::jsonb)\n        from bk_calls c where c.run_id = $1 and not c.superseded\n          and not ((c.target = '/v1/linkedin/company' and $2 = 'L1') or (c.target = '/v1/linkedin/profile' and $2 = 'L4'))) as done",
+        "options": {
+          "queryReplacement": "={{ [ $(\"Set Run\").first().json.run_id, $(\"Set Run\").first().json.lane, String($(\"Set Run\").first().json.round), $(\"Set Run\").first().json.arms, $(\"Set Run\").first().json.kind, JSON.stringify({ inputs: $(\"Load Inputs\").all().map(i => i.json.key).filter(k => k), settings: $(\"Set Run\").first().json, specs: $(\"Build Requests\").all().length, tapline_before: $(\"Tapline Credits Before\").first().json.total_credits_remaining ?? null, apify_before: (($(\"Apify Limits Before\").first().json.data || {}).current || {}).monthlyUsageUsd ?? null, started_at: $now.toISO() }) ] }}"
+        }
+      },
+      "id": "55fecec6-38f5-4ba0-bbd2-e3022b87e5a8",
+      "name": "Insert Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1552,
+        304
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Hand the request specs to the loop after the run row exists. A resume (Run Settings resume_run) skips every\n// arm and query that already has a stage-one call in that run; follow-ups, Normalize and Finish Run then cover the whole run.\nconst ins = $('Insert Run').first().json || {};\nif (!ins.run_id) throw new Error('Insert Run opened no run: the run_id exists already. To continue it, resume_run must name an unfinished run of the same lane, round and kind.');\nconst done = new Set(Array.isArray(ins.done) ? ins.done : []);\nconst specs = $('Build Requests').all().filter(i => !done.has(i.json.arm + '|' + (i.json.query_id || '')));\nif (!specs.length) throw new Error('Nothing left to call for ' + ins.run_id + ': every arm and query already has a call.');\nreturn specs;"
+      },
+      "id": "ce9dd663-006c-499a-a537-b084a4de0217",
+      "name": "Release Specs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Stage-one raw of this run (L1 and L4). Round 2 and later: also the company pages fetched in earlier L1 rounds\n-- of the same kind (cached = true), so those companies are not looked up again. Superseded calls (a resumed run\n-- re-called that query) are skipped.\nselect c.call_id, c.arm, c.target, c.query_id, c.ok, r.raw_id, r.item, false as cached\nfrom bk_calls c join bk_raw r on r.call_id = c.call_id\nwhere c.run_id = $1 and c.lane in ('L1', 'L4') and not c.superseded\nunion all\nselect c.call_id, c.arm, c.target, c.query_id, c.ok, r.raw_id, r.item, true\nfrom bk_calls c\njoin bk_raw r on r.call_id = c.call_id\njoin bk_runs rr on rr.run_id = c.run_id\nwhere $2::int >= 2 and c.lane = 'L1' and c.target = '/v1/linkedin/company' and c.ok and not c.superseded\n  and rr.kind = $3 and rr.round < $2::int and c.run_id <> $1\norder by 1, 6",
+        "options": {
+          "queryReplacement": "={{ [ $(\"Set Run\").first().json.run_id, $(\"Set Run\").first().json.round, $(\"Set Run\").first().json.kind ] }}"
+        }
+      },
+      "id": "56984f41-684e-4b74-bd68-423d004d3623",
+      "name": "Load Stage Raw",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        2208,
+        768
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.provider }}",
+                    "rightValue": "tapline",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "tapline"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.provider }}",
+                    "rightValue": "apify",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "apify"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8049fb1a-a844-4629-a099-70f5511dbe7c",
+      "name": "By Provider",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        2208,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ktnKy7at8KajYij8",
+          "cachedResultName": "BK Tapline Call"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $json.run_id }}",
+            "lane": "={{ $json.lane }}",
+            "arm": "={{ $json.arm }}",
+            "query_id": "={{ $json.query_id || \"\" }}",
+            "path": "={{ $json.path }}",
+            "query": "={{ $json.query }}",
+            "unit_credits": "={{ $json.unit_credits }}",
+            "max_pages": "={{ $json.max_pages }}",
+            "is_person": "={{ $json.is_person === true }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "lane",
+              "displayName": "lane",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "arm",
+              "displayName": "arm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "query_id",
+              "displayName": "query_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "path",
+              "displayName": "path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "query",
+              "displayName": "query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            },
+            {
+              "id": "unit_credits",
+              "displayName": "unit_credits",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "max_pages",
+              "displayName": "max_pages",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "is_person",
+              "displayName": "is_person",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "boolean"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "5ebfcc64-21eb-45ca-9cd2-a710b98f8b41",
+      "name": "Call Tapline",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2432,
+        64
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "3f755d4e-3304-4b02-914b-ca0a93fc43bb",
+      "name": "Loop Specs",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1984,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "fgl3bRZIvlfqSdRE",
+          "cachedResultName": "BK Apify Run"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $json.run_id }}",
+            "lane": "={{ $json.lane }}",
+            "arm": "={{ $json.arm }}",
+            "query_id": "={{ $json.query_id || \"\" }}",
+            "actor": "={{ $json.actor }}",
+            "input": "={{ $json.input }}",
+            "max_usd": "={{ $json.max_usd }}",
+            "max_items": "={{ $json.max_items }}",
+            "is_person": "={{ $json.is_person === true }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "lane",
+              "displayName": "lane",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "arm",
+              "displayName": "arm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "query_id",
+              "displayName": "query_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            },
+            {
+              "id": "max_usd",
+              "displayName": "max_usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "max_items",
+              "displayName": "max_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "is_person",
+              "displayName": "is_person",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "boolean"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9d0aaedd-1ae6-4089-84e9-cf6c2cfcc8c8",
+      "name": "Call Apify",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2432,
+        272
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "stop_reason",
+              "value": "={{ String(($json.error && ($json.error.message || $json.error)) || $json.message || \"sub-workflow error\").slice(0, 400) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "19f38492-81ca-4676-ab0d-d4869b1d66eb",
+      "name": "Budget Stop",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2640,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build Follow-ups: second-stage Tapline calls that depend on stage-one results.\n// L1 tapline_details: one /v1/linkedin/company call per new company slug without a website (cost booked to tapline_details).\n// L4 tapline_people: /v1/linkedin/profile for the top K /in/ URLs of each Brave search. Deterministic gate first (ADR-149):\n// a result counts only when its title or snippet names the company (match_name, LinkedIn slug or domain, whole words,\n// case and accent folded); among those, role titles (founder, CEO, head of sales, revops...) go first, then Brave's order.\n// No passing result means no profile call for that account (2 credits saved per wrong profile).\nconst run = $('Set Run').first().json;\nconst arms = String(run.arms || '').split(',').map(s => s.trim());\nconst rows = $input.all().map(i => i.json).filter(r => r && r.item && typeof r.item === 'object');\nconst base = { run_id: run.run_id, lane: run.lane, provider: 'tapline' };\nconst pick = (...v) => { for (const x of v) { if (x !== null && x !== undefined && String(x).trim() !== '') return String(x).trim(); } return null; };\nconst slugCo = u => { const m = String(u || '').match(/linkedin\\.com\\/(?:company|school|showcase)\\/([^/?#]+)/i); return m ? decodeURIComponent(m[1]).toLowerCase() : null; };\nconst slugIn = u => { const m = String(u || '').match(/linkedin\\.com\\/in\\/([^/?#]+)/i); return m ? decodeURIComponent(m[1]).toLowerCase() : null; };\nconst specs = [];\nconst gate = {};   // L4: per account, distinct /in/ results from Brave and how many passed the company gate\n\nif (run.lane === 'L1' && arms.includes('tapline_details')) {\n  const cap = Number(run.followup_cap);\n  const done = new Set(rows.filter(r => r.target === '/v1/linkedin/company').map(r => String(r.query_id || '').toLowerCase()));\n  const seen = new Set();\n  for (const r of rows.filter(x => x.arm === 'tapline_details' && x.target !== '/v1/linkedin/company')) {\n    const j = r.item, co = j.company && typeof j.company === 'object' ? j.company : {};\n    const slug = slugCo(pick(co.url, co.linkedin_url, co.linkedinUrl, j.companyUrl, j.company_url, j.companyLinkedinUrl));\n    const site = pick(co.website, j.companyWebsite, j.company_website);\n    if (!slug || site || seen.has(slug) || done.has(slug)) continue;\n    seen.add(slug);\n    if (specs.length >= cap) break;\n    specs.push({ ...base, arm: 'tapline_details', query_id: slug, path: '/v1/linkedin/company',\n      query: { url: 'https://www.linkedin.com/company/' + slug + '/' }, unit_credits: 1, max_pages: 1, is_person: false });\n  }\n}\nif (run.lane === 'L4' && arms.includes('tapline_people')) {\n  const k = Number(run.top_k);\n  const inputs = $('Load Inputs').all().map(i => i.json).filter(r => r && r.key);\n  const fold = t => String(t || '').normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase();\n  const esc = t => t.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n  const has = (text, term) => !!term && new RegExp('(^|[^\\\\p{L}\\\\p{N}])' + esc(fold(term)) + '([^\\\\p{L}\\\\p{N}]|$)', 'u').test(text);\n  const ROLE = /\\b(founder|co-founder|cofounder|ceo|chief|head of sales|vp sales|revops|revenue operations|managing director|owner|president)\\b/i;\n  const terms = {};\n  for (const i of inputs) { const p = i.params || {};\n    terms[i.key] = [p.match_name || i.name, String(i.key).length >= 4 ? i.key : null, p.domain].filter(Boolean); }\n  const byAcct = {}, seenIn = {};\n  for (const r of rows.filter(x => x.target === '/v1/brave-search/search')) {\n    const slug = slugIn(pick(r.item.url, r.item.link));\n    if (!slug) continue;\n    const g = gate[r.query_id] = gate[r.query_id] || { brave: 0, pass: 0 };\n    const list = byAcct[r.query_id] = byAcct[r.query_id] || [];\n    const seen = seenIn[r.query_id] = seenIn[r.query_id] || new Set();\n    if (seen.has(slug)) continue;\n    seen.add(slug);\n    g.brave++;\n    const text = fold(pick(r.item.title) || '') + ' ' + fold(pick(r.item.description) || '');\n    if (!(terms[r.query_id] || []).some(t => has(text, t))) continue;\n    g.pass++;\n    list.push({ slug, role: ROLE.test(pick(r.item.title) || ''), pos: list.length });\n  }\n  for (const [acct, list] of Object.entries(byAcct)) {\n    const top = list.slice().sort((a, b) => (b.role - a.role) || (a.pos - b.pos)).slice(0, k);\n    for (const x of top) specs.push({ ...base, arm: 'tapline_people', query_id: acct, path: '/v1/linkedin/profile',\n      query: { url: 'https://www.linkedin.com/in/' + x.slug + '/' }, unit_credits: 2, max_pages: 1, is_person: true });\n  }\n}\nreturn [{ json: { n: specs.length, specs, gate } }];"
+      },
+      "id": "f95ccf4f-e8bc-4bbe-922a-b0c2266d5102",
+      "name": "Build Follow-ups",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2432,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Number($json.n) > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d9be3ba4-e0ed-4c8a-8b65-f39a9ed79ca4",
+      "name": "Has Follow-ups?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "specs",
+        "options": {}
+      },
+      "id": "ceba14f0-4401-484d-8340-1e0cf43784fa",
+      "name": "Split Follow-ups",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        2864,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Raw items of this run, plus (L3 only) the L2 company payloads of the same kind for the tapline_posts arm,\n-- plus (L1 round 2 and later) the company pages of earlier rounds that this run reuses (cached = true).\n-- Superseded calls (a resumed run re-called that query) are skipped.\nselect c.call_id, c.provider, c.arm, c.target, c.query_id, c.ok, c.request, r.raw_id, r.item, false as cached\nfrom bk_calls c join bk_raw r on r.call_id = c.call_id\nwhere c.run_id = $1 and not c.superseded\nunion all\nselect c.call_id, c.provider, 'tapline_posts', c.target, c.query_id, c.ok, c.request, r.raw_id, r.item, false\nfrom bk_calls c\njoin bk_raw r on r.call_id = c.call_id\njoin bk_runs rr on rr.run_id = c.run_id\nwhere $2 = 'L3' and c.lane = 'L2' and c.arm = 'tapline_company' and c.ok and not c.superseded and rr.kind = $3\n  and c.query_id in (select jsonb_array_elements_text(summary->'inputs') from bk_runs where run_id = $1)\nunion all\nselect c.call_id, c.provider, c.arm, c.target, c.query_id, c.ok, c.request, r.raw_id, r.item, true\nfrom bk_calls c\njoin bk_raw r on r.call_id = c.call_id\njoin bk_runs rr on rr.run_id = c.run_id\nwhere $2 = 'L1' and $4::int >= 2 and c.lane = 'L1' and c.target = '/v1/linkedin/company' and c.ok and not c.superseded\n  and rr.kind = $3 and rr.round < $4::int and c.run_id <> $1\norder by 1, 8",
+        "options": {
+          "queryReplacement": "={{ [ $(\"Set Run\").first().json.run_id, $(\"Set Run\").first().json.lane, $(\"Set Run\").first().json.kind, $(\"Set Run\").first().json.round ] }}"
+        }
+      },
+      "id": "f2810d5b-129c-479d-84a8-021c3e4eaba3",
+      "name": "Load Raw",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        3520,
+        864
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ktnKy7at8KajYij8",
+          "cachedResultName": "BK Tapline Call"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $json.run_id }}",
+            "lane": "={{ $json.lane }}",
+            "arm": "={{ $json.arm }}",
+            "query_id": "={{ $json.query_id || \"\" }}",
+            "path": "={{ $json.path }}",
+            "query": "={{ $json.query }}",
+            "unit_credits": "={{ $json.unit_credits }}",
+            "max_pages": "={{ $json.max_pages }}",
+            "is_person": "={{ $json.is_person === true }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "lane",
+              "displayName": "lane",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "arm",
+              "displayName": "arm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "query_id",
+              "displayName": "query_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "path",
+              "displayName": "path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "query",
+              "displayName": "query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            },
+            {
+              "id": "unit_credits",
+              "displayName": "unit_credits",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "max_pages",
+              "displayName": "max_pages",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "is_person",
+              "displayName": "is_person",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "boolean"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "71af45e9-2015-4f80-9d9f-2f175cc05b41",
+      "name": "Call Tapline FU",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        3312,
+        560
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "6b4833cb-67eb-4896-bf47-1f25e2042dd0",
+      "name": "Loop Follow-ups",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3088,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize: one adapter per arm, all writing the canonical bk_items columns (plan section 6 conventions).\n// entity_key: L1 job:<id>, L2 co:<slug>, L3 url:<url>, L4/L5 in:<slug>. fill_score = share of the lane's canonical fields.\n// Getters are tolerant (several field spellings per provider); the pilot shows which ones each payload really uses.\nconst run = $('Set Run').first().json;\nconst arms = new Set(String(run.arms || '').split(',').map(s => s.trim()).filter(Boolean));\nconst inputs = $('Load Inputs').all().map(i => i.json).filter(r => r && r.key);\nconst rows = $input.all().map(i => i.json).filter(r => r && r.item && typeof r.item === 'object');\nconst day0 = new Date(run.started_day + 'T00:00:00Z');\n\n// ---------- helpers ----------\nconst s = v => { if (v === null || v === undefined) return null; const t = String(v).trim(); return t === '' ? null : t; };\n// Cut to n UTF-16 units without splitting an emoji: a lone high surrogate at the end is invalid JSON for Postgres.\nconst cut = (t, n) => { const r = t.slice(0, n); return /[\\uD800-\\uDBFF]$/.test(r) ? r.slice(0, -1) : r; };\nconst pick = (...v) => { for (const x of v) { const t = s(x); if (t) return t; } return null; };\nconst arr = v => (Array.isArray(v) && v.length ? v : null);\nconst first = v => (Array.isArray(v) ? v[0] : v);\nconst nameOf = v => (v && typeof v === 'object' ? pick(v.name, v.title, v.label) : s(v));\nconst intOf = v => { if (v === null || v === undefined || v === '') return null; if (typeof v === 'number') return Math.round(v);\n  const m = String(v).replace(/[,.](?=\\d{3})/g, '').match(/\\d+/); return m ? Number(m[0]) : null; };\nconst slugCo = u => { const m = String(u || '').match(/linkedin\\.com\\/(?:company|school|showcase)\\/([^/?#]+)/i); return m ? decodeURIComponent(m[1]).toLowerCase() : null; };\nconst slugIn = u => { const m = String(u || '').match(/linkedin\\.com\\/in\\/([^/?#]+)/i); return m ? decodeURIComponent(m[1]).toLowerCase() : null; };\nconst host = u => { const v = s(u); if (!v) return null; const h = v.toLowerCase().replace(/^[a-z]+:\\/\\//, '').replace(/^www\\./, '').split(/[/?#:]/)[0];\n  return h && h.includes('.') && !h.endsWith('linkedin.com') ? h : null; };\nconst iso = d => d.toISOString().slice(0, 10);\n// Date of a posting or article. Relative ages (\"3 days ago\") are turned into a date from the run day and flagged approx.\nconst dateOf = v => {\n  if (v === null || v === undefined || v === '') return { d: null, approx: false };\n  if (typeof v === 'number') { const d = new Date(v < 1e12 ? v * 1000 : v); return isNaN(d) ? { d: null, approx: false } : { d: iso(d), approx: false }; }\n  const t = String(v).trim();\n  if (/^\\d{4}-\\d{2}-\\d{2}/.test(t)) return { d: t.slice(0, 10), approx: false };\n  const lc = t.toLowerCase();\n  if (/^(just now|today|now)$/.test(lc) || /\\b(minute|minutes|hour|hours|min|mins|hr|hrs)\\b.*ago/.test(lc)) return { d: iso(day0), approx: true };\n  if (lc === 'yesterday') return { d: iso(new Date(day0.getTime() - 864e5)), approx: true };\n  const m = lc.match(/(\\d+)\\s*(day|days|d|week|weeks|w|month|months|mo|year|years|y)\\b/);\n  if (m && /ago|^\\d/.test(lc)) {\n    const n = Number(m[1]); const u = m[2][0] === 'd' ? 1 : m[2][0] === 'w' ? 7 : m[2].startsWith('mo') || m[2] === 'month' || m[2] === 'months' ? 30 : 365;\n    return { d: iso(new Date(day0.getTime() - n * u * 864e5)), approx: true };\n  }\n  const p = new Date(t);   // \"November 20, 2026\" parses as local midnight: read it back in local time, not UTC\n  if (isNaN(p)) return { d: null, approx: false };\n  const z = n => String(n).padStart(2, '0');\n  return { d: p.getFullYear() + '-' + z(p.getMonth() + 1) + '-' + z(p.getDate()), approx: false };\n};\nconst daysBefore = d => (d ? (day0.getTime() - Date.parse(d + 'T00:00:00Z')) / 864e5 : null);\n\nconst CANON = {\n  L1: ['company_name', 'company_li', 'company_domain', 'employee_count', 'country', 'industry', 'title', 'posted_at', 'source_url', 'description'],\n  L2: ['company_name', 'company_domain', 'employee_count', 'country', 'industry'],\n  L3: ['title', 'posted_at', 'source_url', 'publisher'],\n  L4: ['person_name', 'title', 'company_name', 'source_url'],\n  L5: ['person_name', 'title', 'company_name']\n};\nconst out = new Map();\nlet skipped = 0;\nconst emit = (r, x) => {\n  const arm = x.arm || r.arm;\n  if (!arms.has(arm)) return;\n  if (!x.entity_key) { skipped++; return; }\n  const fields = {};\n  for (const [k, v] of Object.entries(x.fields || {})) if (v !== null && v !== undefined && v !== '' && (v !== false || k === 'filter_pass' || k === 'at_company')) fields[k] = v;\n  const row = {\n    call_id: Number(r.call_id), run_id: run.run_id, lane: run.lane, provider: r.provider, arm,\n    query_id: s(x.query_id !== undefined ? x.query_id : r.query_id), entity_key: x.entity_key,\n    company_name: s(x.company_name), company_li: s(x.company_li), company_domain: s(x.company_domain), company_match: s(x.company_match),\n    employee_count: x.employee_count === undefined || x.employee_count === null ? null : intOf(x.employee_count),\n    country: s(x.country), industry: s(x.industry), title: s(x.title) ? cut(s(x.title), 300) : null,\n    person_name: s(x.person_name), posted_at: x.posted_at || null, source_url: s(x.source_url), fields\n  };\n  const key = arm + '|' + row.entity_key;\n  if (out.has(key)) return;   // first one wins (page order, rank order)\n  const f = CANON[run.lane];\n  const present = k => { const v = (k === 'description' || k === 'publisher') ? row.fields[k] : row[k]; return v !== null && v !== undefined && v !== ''; };\n  row.fill_score = Math.round(1000 * f.filter(present).length / f.length) / 1000;\n  out.set(key, row);\n};\n\n// Company payload (Tapline /linkedin/company, harvestapi company, curious_coder company fields).\nconst companyFields = c => {\n  const loc = c.location && typeof c.location === 'object' && !Array.isArray(c.location) ? c.location : {};\n  const hq = c.headquarters || c.headquarter || c.hq || (arr(c.locations) && c.locations[0]) || {};\n  return {\n    company_name: pick(c.name, c.companyName, c.company_name),\n    company_domain: host(pick(c.website, c.websiteUrl, c.website_url, c.companyWebsite, c.url && !/linkedin\\.com/i.test(c.url) ? c.url : null)),\n    employee_count: intOf(first([c.employeeCount, c.employee_count, c.staffCount, c.employeesCount, c.employees].find(v => v !== undefined && v !== null))),\n    // country from a structured field only; a headquarters text such as \"Wuerzburg, Bavaria\" goes to hq, never to country\n    country: pick(loc.country, loc.countryCode, typeof hq === 'object' ? pick(hq.country, hq.countryCode, hq.country_code, hq.addressCountry) : null,\n                  c.hqCountry, c.hq_country, c.country, c.countryCode),\n    hq: typeof hq === 'string' ? s(hq) : (typeof hq === 'object' ? pick(hq.city, hq.addressLocality) : null),\n    industry: pick(nameOf(first(c.industries)), nameOf(c.industry)),\n    size_band: pick(c.sizeBand, c.size_band, c.companySize, c.size, c.employeeCountRange && typeof c.employeeCountRange === 'object' ? [c.employeeCountRange.start, c.employeeCountRange.end].filter(v => v !== undefined).join('-') : c.employeeCountRange),\n    founded: pick(c.founded, c.foundedOn && c.foundedOn.year, c.founded_year, c.foundedYear),\n    description: pick(c.description, c.about, c.tagline)\n  };\n};\n// A person payload (Tapline /linkedin/profile, harvestapi profile and employee rows).\n// Tapline's profile gives schema.org experience rows: { '@type': 'Organization', name: company, url, member: { title, startDate, endDate } }.\nconst mem = e => (e && e.member && typeof e.member === 'object' ? e.member : {});\nconst isOrg = e => !!e && e['@type'] === 'Organization';\nconst personFields = p => {\n  const exp = arr(p.experience) || arr(p.experiences) || arr(p.jobs) || arr(p.positions) || arr(p.currentPosition) || arr(p.currentPositions) || [];\n  const cur = exp.find(e => e && !pick(e.endDate && (typeof e.endDate === 'object' ? e.endDate.text || e.endDate.year : e.endDate), e.end_date, e.end, e.ends_at, mem(e).endDate)\n                          || /present/i.test(String(e && (e.dateRange || e.date_range || e.duration || (e.endDate && e.endDate.text)) || ''))) || exp[0] || {};\n  const jobTitle = pick(cur.title, cur.position, cur.jobTitle, cur.job_title, mem(cur).title, p.jobTitle, p.job_title);\n  return {\n    person_name: pick(p.name, p.fullName, p.full_name, [p.firstName || p.first_name, p.lastName || p.last_name].filter(Boolean).join(' ')),\n    title: jobTitle || pick(p.headline, p.title),\n    title_source: jobTitle ? 'position' : (pick(p.headline, p.title) ? 'headline' : null),\n    company_name: pick(cur.companyName, cur.company_name, typeof cur.company === 'string' ? cur.company : nameOf(cur.company), isOrg(cur) ? cur.name : null,\n                       p.companyName, p.company_name, nameOf(p.currentCompany), nameOf(p.company)),\n    company_li: slugCo(pick(cur.companyLinkedinUrl, cur.companyUrl, cur.company_url, cur.company && cur.company.url, cur.company && cur.company.linkedinUrl, isOrg(cur) ? cur.url : null)),\n    company_domain: host(pick(cur.companyWebsite, cur.company && cur.company.website)),\n    location: pick(nameOf(p.location), p.locationName, p.geo && p.geo.full),\n    // every employer on the profile (name, company slug), for the L4 at_company check\n    orgs: exp.map(e => ({ name: pick(e.companyName, e.company_name, typeof e.company === 'string' ? e.company : nameOf(e.company), isOrg(e) ? e.name : null),\n                          slug: slugCo(pick(e.companyLinkedinUrl, e.companyUrl, e.company_url, e.company && e.company.url, isOrg(e) ? e.url : null)) }))\n  };\n};\n// A job posting (all 4 L1 arms). companyMap: slug -> { item, cached } (cached = page reused from an earlier round).\nconst jobFields = (j, companyMap) => {\n  const co = j.company && typeof j.company === 'object' ? j.company : {};\n  const d = j.details && typeof j.details === 'object' ? j.details : {};   // Tapline with-details nests the job page here\n  const slug = slugCo(pick(co.url, co.linkedin_url, co.linkedinUrl, j.companyUrl, j.company_url, j.companyLinkedinUrl, j.company_linkedin_url));\n  const ce = slug && companyMap ? companyMap[slug] : null;\n  const cp = ce ? ce.item : null;\n  const cf = cp ? companyFields(cp) : {};\n  const id = pick(j.id, j.jobId, j.job_id, j.jobPostingId, (String(pick(j.url, j.link, j.jobUrl) || '').match(/(\\d{7,})/) || [])[1]);\n  const postedRaw = pick(j.postedAt, j.posted_at, j.postedDate, j.publishedAt, j.listedAt, j.listed_at, j.date, j.datePosted);\n  const posted = dateOf(postedRaw);\n  const addr = j.companyAddress && typeof j.companyAddress === 'object' ? j.companyAddress : {};\n  const jobIndustry = pick(nameOf(first(j.companyIndustries)), nameOf(first(j.industries)), nameOf(j.industries),\n                           nameOf(first(d.industries)), nameOf(d.industries), j.sector, j.workType);\n  return {\n    entity_key: id ? 'job:' + id : null,\n    company_name: pick(co.name, j.companyName, j.company_name, typeof j.company === 'string' ? j.company : null, cf.company_name),\n    company_li: slug,\n    company_domain: host(pick(co.website, j.companyWebsite, j.company_website)) || cf.company_domain || null,\n    employee_count: intOf(first([co.employeeCount, j.companyEmployeesCount, j.company_employees_count].find(v => v !== undefined && v !== null))) ?? cf.employee_count ?? null,\n    country: pick(addr.addressCountry, j.companyCountry, cf.country),\n    // company page industry when the company was looked up, else the industry LinkedIn shows on the job (valig: workType)\n    industry: cf.industry || jobIndustry,\n    title: pick(j.title, j.jobTitle),\n    posted_at: posted.d,\n    source_url: pick(j.url, j.link, j.jobUrl, j.job_url),\n    fields: {\n      description: pick(j.description, j.descriptionText, j.description_text, d.description),\n      location: pick(nameOf(j.location), j.formattedLocation, d.location),\n      seniority: pick(j.seniority, j.seniorityLevel, j.experienceLevel, d.seniorityLevel, d.seniority),\n      employment_type: pick(j.employmentType, j.employment_type, j.contractType, d.employmentType),\n      applicants: pick(j.applicants, j.applicantsCount, j.applicationsCount, d.applicants), job_state: pick(j.jobState, j.job_state, d.jobState),\n      industry_source: cf.industry ? 'company_page' : (jobIndustry ? 'li_job_industry' : null),\n      hq: cf.hq || null,\n      company_description: pick(j.companyDescription) || cf.description || null, work_type: pick(j.workType),\n      enriched_by: cp ? 'tapline_company' : null, company_cached: ce && ce.cached ? true : null,\n      date_approx: posted.approx || null, date_raw: posted.approx ? postedRaw : null\n    }\n  };\n};\n\n// ---------- L1 ----------\nif (run.lane === 'L1') {\n  const companyMap = {};\n  // rows come in call order: earlier-round (cached) pages first, so a page fetched in this run replaces a cached one\n  for (const r of rows.filter(x => x.target === '/v1/linkedin/company')) companyMap[String(r.query_id || '').toLowerCase()] = { item: r.item, cached: r.cached === true };\n  for (const r of rows.filter(x => x.target !== '/v1/linkedin/company')) {\n    const x = jobFields(r.item, r.arm === 'tapline_details' ? companyMap : null);\n    emit(r, x);\n  }\n}\n\n// ---------- L2 ----------\nif (run.lane === 'L2') {\n  const inputSet = new Set(inputs.map(i => String(i.key).toLowerCase()));\n  for (const r of rows) {\n    const c = r.item, cf = companyFields(c);\n    let slug = r.arm === 'tapline_company' ? String(r.query_id || '').toLowerCase()\n      : slugCo(pick(c.linkedinUrl, c.linkedin_url, c.url, c.companyUrl, c.input, c.query)) || (s(c.universalName) || '').toLowerCase() || null;\n    if (r.arm !== 'tapline_company' && slug && !inputSet.has(slug)) {\n      const alt = (s(c.universalName) || '').toLowerCase();\n      if (alt && inputSet.has(alt)) slug = alt;\n    }\n    emit(r, { entity_key: slug ? 'co:' + slug : null, query_id: slug, company_li: slug, company_name: cf.company_name,\n      company_domain: cf.company_domain, employee_count: cf.employee_count, country: cf.country, industry: cf.industry,\n      source_url: slug ? 'https://www.linkedin.com/company/' + slug + '/' : null,\n      fields: { size_band: cf.size_band, founded: cf.founded, hq: cf.hq, description: cf.description ? cut(cf.description, 600) : null } });\n  }\n}\n\n// ---------- L3 ----------\nif (run.lane === 'L3') {\n  const bySlugName = {};\n  const nq = i => (i.params && i.params.news_query) || '\"' + i.name + '\"';\n  for (const i of inputs) if (i.name) { bySlugName[nq(i).toLowerCase()] = i.key; bySlugName[('\"' + i.name + '\"').toLowerCase()] = i.key; }\n  // Soft post-filter (ADR-149), stored as fields.filter_pass and never used to drop: title or snippet contains the company name\n  // AND (any L2 specialty OR an industry word OR the full domain OR the domain root, the root only when it differs from the name).\n  // Matching is case and accent insensitive on whole words; a legal suffix (AB, GmbH, SL...) is not required in the text.\n  const fold = t => String(t || '').normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase();\n  const esc = t => t.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n  const has = (text, term) => !!term && new RegExp('(^|[^\\\\p{L}\\\\p{N}])' + esc(fold(term)) + '([^\\\\p{L}\\\\p{N}]|$)', 'u').test(text);\n  const LEGAL = /[\\s,]+(ab|gmbh|ag|inc|llc|ltd|limited|plc|sl|slu|sa|sas|sarl|srl|spa|bv|nv|oy|as|asa|aps|a\\/s|kg|co|corp|corporation|company)\\.?$/i;\n  const STOP = new Set(['and', 'the', 'for', 'with', 'other', 'services', 'service', 'products', 'activities']);\n  const rel = {};\n  for (const i of inputs) {\n    const p = i.params || {};\n    const name = fold(s(i.name) || '').replace(LEGAL, '').trim();\n    const dom = s(p.domain) ? fold(p.domain).replace(/^www\\./, '') : null;\n    const root = dom ? dom.split('.')[0] : null;\n    const terms = [].concat(Array.isArray(p.specialties) ? p.specialties : [],\n      fold(p.industry || '').split(/[^\\p{L}\\p{N}]+/u).filter(w => w.length >= 4 && !STOP.has(w)),\n      dom ? [dom] : [], root && root !== name.replace(/\\s+/g, '') ? [root] : []).map(fold).filter(Boolean);\n    rel[i.key] = { name, terms };\n  }\n  const passes = (k, text) => { const m = rel[k]; if (!m || !m.name || !has(text, m.name)) return false; return m.terms.some(t => has(text, t)); };\n  const perKey = {};\n  const take = (k, n) => { perKey[k] = (perKey[k] || 0) + 1; return perKey[k] <= n; };\n  for (const r of rows) {\n    const a = r.item;\n    if (r.arm === 'tapline_posts') {\n      for (const p of (arr(a.posts) || [])) {\n        const url = pick(p.url, p.postUrl, p.post_url, p.link);\n        const pRaw = pick(p.datePublished, p.date_published, p.date, p.publishedAt, p.postedAt, p.posted_at);\n        const dt = dateOf(pRaw);\n        const age = daysBefore(dt.d);\n        if (!url || age === null || age > 90) continue;\n        const text = pick(p.text, p.commentary, p.content, p.title, p.headline);\n        emit({ ...r, arm: 'tapline_posts' }, { arm: 'tapline_posts', entity_key: 'url:' + url, query_id: r.query_id, company_li: r.query_id,\n          company_name: pick(a.name), title: text ? cut(text.replace(/\\s+/g, ' '), 200) : null, posted_at: dt.d, source_url: url,\n          fields: { publisher: 'linkedin', description: text ? cut(text, 600) : null, date_approx: dt.approx || null, date_raw: dt.approx ? pRaw : null } });\n      }\n      continue;\n    }\n    const url = pick(a.publisherUrl, a.url, a.link, a.articleUrl);\n    let slug = r.query_id;\n    if (r.arm === 'apify_news') slug = bySlugName[String(pick(a.query, a.searchQuery, a.request && a.request.query) || '').toLowerCase()] || null;\n    if (!url) { skipped++; continue; }\n    if (!take(r.arm + '|' + (slug || '?'), 3)) continue;   // each vendor's own top 3, unfiltered (scoring uses these)\n    const snippet = pick(a.description, a.snippet, a.summary);\n    const filter_pass = passes(slug, fold(pick(a.title, a.headline)) + ' ' + fold(snippet));\n    // Brave news only gives a relative age: posted_at is then derived from the run day, flagged date_approx, raw text kept in date_raw.\n    // Brave's published_at looks exact but is back-computed from age_label (\"1 week ago\"): a relative label makes the date approx.\n    const aRaw = pick(a.publishedAt, a.published_at, a.date, a.pubDate, a.page_age, a.age, a.published);\n    const dt = dateOf(aRaw);\n    const ageLabel = r.arm === 'tapline_news' ? s(a.age_label) : null;\n    if (ageLabel && dt.d && /\\bago\\b|^(just now|now|today|yesterday)$/i.test(ageLabel)) { dt.approx = true; }\n    const dRaw = dt.approx ? (ageLabel || aRaw) : null;\n    emit(r, { entity_key: 'url:' + url, query_id: slug, company_li: slug, title: pick(a.title, a.headline), posted_at: dt.d, source_url: url,\n      // publisher = host of the article URL (Google News: the decoded publisherUrl); the vendor's own label is kept as publisher_label\n      fields: { publisher: host(url), publisher_label: pick(nameOf(a.publisher), nameOf(a.source), a.meta_url && a.meta_url.hostname),\n                description: snippet, date_approx: dt.approx || null, date_raw: dRaw, filter_pass } });\n  }\n}\n\n// ---------- L4 ----------\nif (run.lane === 'L4') {\n  const pos = {};   // acct|slug -> position in the Brave results\n  const seenPerAcct = {};\n  for (const r of rows.filter(x => x.target === '/v1/brave-search/search')) {\n    const slug = slugIn(pick(r.item.url, r.item.link));\n    if (!slug) continue;\n    const list = seenPerAcct[r.query_id] = seenPerAcct[r.query_id] || [];\n    if (!list.includes(slug)) { list.push(slug); pos[r.query_id + '|' + slug] = list.length; }\n  }\n  const slugs = inputs.map(i => String(i.key).toLowerCase());\n  const rankPerAcct = {};\n  const fold4 = t => String(t || '').normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase();\n  const mname = {}, mraw = {};\n  for (const i of inputs) { const k = String(i.key).toLowerCase(); mraw[k] = (i.params && i.params.match_name) || i.name || null; mname[k] = fold4(mraw[k] || ''); }\n  const atCo = (acct, orgs) => !!acct && orgs.some(o => o.slug === acct || (!!mname[acct] && (' ' + fold4(o.name) + ' ').includes(' ' + mname[acct] + ' ')));\n  for (const r of rows.filter(x => x.target !== '/v1/brave-search/search')) {\n    const p = r.item, pf = personFields(p);\n    let acct = r.query_id, slug, rank;\n    if (r.arm === 'tapline_people') {\n      slug = slugIn(pick(r.request && r.request.url, p.url, p.profileUrl, p.linkedinUrl));\n      rank = pos[acct + '|' + slug] || null;\n    } else {\n      slug = slugIn(pick(p.linkedinUrl, p.linkedin_url, p.url, p.profileUrl)) || (s(p.publicIdentifier) || '').toLowerCase() || null;\n      // Account = the company of this batch (the call's own request) that the person's positions name. _meta echoes every\n      // company of the batch and positions carry numeric company URLs, so match the position slug or the company name\n      // (same whole-word test as at_company); a one-company batch needs no match.\n      const batch = ((r.request && r.request.companies) || []).map(slugCo).filter(k => k && slugs.includes(k));\n      const cands = batch.length ? batch : slugs;\n      acct = cands.length === 1 ? cands[0] : (cands.find(k => atCo(k, pf.orgs)) || null);\n      rankPerAcct[acct] = (rankPerAcct[acct] || 0) + 1;\n      rank = rankPerAcct[acct];\n    }\n    emit(r, { entity_key: slug ? 'in:' + slug : null, query_id: acct, company_li: pf.company_li || acct, company_match: acct ? mraw[acct] : null, person_name: pf.person_name,\n      title: pf.title, company_name: pf.company_name, company_domain: pf.company_domain,\n      source_url: slug ? 'https://www.linkedin.com/in/' + slug + '/' : null,\n      fields: { rank, title_source: pf.title_source, headline: pick(p.headline), location: pf.location, at_company: atCo(acct, pf.orgs) } });\n  }\n}\n\n// ---------- L5 ----------\nif (run.lane === 'L5') {\n  for (const r of rows) {\n    const p = r.item, pf = personFields(p);\n    const slug = r.arm === 'tapline_profile' ? String(r.query_id || '').toLowerCase()\n      : slugIn(pick(p.linkedinUrl, p.linkedin_url, p.url, p.profileUrl, p.query, p.originalQuery)) || (s(p.publicIdentifier) || '').toLowerCase() || null;\n    emit(r, { entity_key: slug ? 'in:' + slug : null, query_id: slug, company_li: pf.company_li, person_name: pf.person_name,\n      title: pf.title, company_name: pf.company_name, company_domain: pf.company_domain,\n      source_url: slug ? 'https://www.linkedin.com/in/' + slug + '/' : null,\n      fields: { title_source: pf.title_source, headline: pick(p.headline), location: pf.location } });\n  }\n}\n\nconst items = [...out.values()];\nconst by_arm = {};\nfor (const i of items) by_arm[i.arm] = (by_arm[i.arm] || 0) + 1;\nreturn [{ json: { run_id: run.run_id, lane: run.lane, n: items.length, skipped, by_arm, rows: items } }];"
+      },
+      "id": "6d647254-748c-4b87-80f1-8e14597f514c",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3744,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with x as (\n  select * from jsonb_to_recordset($1::jsonb) as t(call_id bigint, run_id text, lane text, provider text, arm text, query_id text,\n    entity_key text, company_name text, company_li text, company_domain text, employee_count int, country text, industry text,\n    title text, person_name text, posted_at date, source_url text, fields jsonb, fill_score numeric, company_match text)\n), ins as (\n  insert into bk_items (call_id, run_id, lane, provider, arm, query_id, entity_key, company_name, company_li, company_domain,\n                        employee_count, country, industry, title, person_name, posted_at, source_url, fields, fill_score, company_match)\n  select call_id, run_id, lane, provider, arm, query_id, entity_key, company_name, company_li, company_domain,\n         employee_count, country, industry, title, person_name, posted_at, source_url, coalesce(fields, '{}'::jsonb), fill_score, company_match\n  from x\n  on conflict (run_id, arm, entity_key) do nothing\n  returning 1\n)\nselect (select count(*) from ins)::int as inserted, (select count(*) from x)::int as received",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json.rows || []) ] }}"
+        }
+      },
+      "id": "84fbc5eb-a8a1-4c29-bce6-ce990dd73ec8",
+      "name": "Insert Items",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        3968,
+        864
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select call_id, apify_run_id from bk_calls\nwhere run_id = $1 and provider = 'apify' and apify_run_id is not null\norder by call_id",
+        "options": {
+          "queryReplacement": "={{ [ $(\"Set Run\").first().json.run_id ] }}"
+        }
+      },
+      "id": "8671cf48-171c-496b-83c6-61229b5a3f42",
+      "name": "Apify Calls",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        4192,
+        864
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ !!$json.apify_run_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "96d8ecdd-c08d-4401-b37d-5d82410c1ac1",
+      "name": "Any Apify Runs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4400,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "0434d4fe-bad2-4388-954d-4197e8b63824",
+      "name": "Wait 30s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4624,
+        768
+      ],
+      "webhookId": "43e43e3d-ac5c-4df1-aad0-33aabab8561f"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.apify_run_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "6234549c-b300-4fa8-9768-6029b32d9b5d",
+      "name": "Re-read Apify Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4848,
+        768
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update bk_calls set usd_actual = coalesce(nullif($2, '')::numeric, usd_actual)\nwhere call_id = $1::bigint\nreturning call_id, usd_actual",
+        "options": {
+          "queryReplacement": "={{ [ String($(\"Wait 30s\").item.json.call_id), $json.data && $json.data.usageTotalUsd !== undefined && $json.data.usageTotalUsd !== null ? String($json.data.usageTotalUsd) : \"\" ] }}"
+        }
+      },
+      "id": "8fd11464-d9b8-4197-b3d5-7e432e95310d",
+      "name": "Update Cost",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        5072,
+        768
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.tapline.sh/v1/account/credits",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "877fb446-c070-4c3c-ab9e-b01ed79cf575",
+      "name": "Tapline Credits After",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5280,
+        864
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Tapline API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.apify.com/v2/users/me/limits",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "ca0f6b72-ff28-4715-bdc4-159067c05cff",
+      "name": "Apify Limits After",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5504,
+        864
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Close the run: status, balances after, ledger totals and both reconciliations (plan section 11 checks 1 and 2).\n-- Apify: unrounded; apify_unattributed = meter delta minus logged run charges (per lane it must stay within $0.001).\n-- A resumed run (summary.resumes, see Insert Run) reconciles its last segment: balances from that resume's opening\n-- readings, logged = calls made since that resume (by called_at, so Update Cost re-pricing earlier Apify runs does not\n-- move the segment); the *_total keys keep the whole run. resume_gap_final recomputes the crash gap with those final\n-- earlier prices. calls, calls_failed and the no-cache figure skip superseded calls (a query the resume called again);\n-- superseded_* keeps what they cost. A resumed round 1 run records round2_due_at = 72 h after this finish, next to the\n-- original started_at.\nwith seg as (\n  select run_id, (summary ? 'resumes') as resumed,\n         coalesce(summary->'resumes'->-1->>'tapline_before', summary->>'tapline_before')::numeric as tap0,\n         coalesce(summary->'resumes'->-1->>'apify_before', summary->>'apify_before')::numeric as apf0,\n         coalesce((summary->'resumes'->-1->>'resumed_at')::timestamptz, '-infinity'::timestamptz) as t0\n  from bk_runs where run_id = $1\n)\nupdate bk_runs r set\n  finished_at = now(),\n  status = case when $2 = '' then 'done' when $2 like '%bk_guard%' then 'stopped_budget' else 'failed' end,\n  summary = r.summary || jsonb_build_object(\n    'stop_reason', nullif($2, ''),\n    -- L3 soft post-filter (ADR-149), second view only: kept top-3 articles per arm with filter_pass = false\n    'noise_dropped', (select coalesce(jsonb_object_agg(arm, n), '{}'::jsonb) from (\n                        select arm, count(*) filter (where fields->>'filter_pass' = 'false') as n from bk_items\n                        where run_id = r.run_id and lane = 'L3' and fields ? 'filter_pass' group by arm) f),\n    -- provider use between runs (e.g. the scheduled digest): this run's opening balance against the last run's closing one.\n    -- Recorded, never a blocker; only an in-run reconciliation mismatch fails a run.\n    'outside_spend_since_last', (select jsonb_build_object('since_run', p.run_id,\n                                   'tapline', (p.summary->>'tapline_after')::numeric - (r.summary->>'tapline_before')::numeric,\n                                   'apify', (r.summary->>'apify_before')::numeric - (p.summary->>'apify_after')::numeric)\n                                 from bk_runs p\n                                 where p.run_id <> r.run_id and p.finished_at < r.started_at and p.summary ? 'tapline_after'\n                                 order by p.finished_at desc limit 1),\n    'tapline_after', nullif($3, '')::numeric,\n    'apify_after', nullif($4, '')::numeric,\n    'tapline_logged', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id and called_at >= seg.t0),\n    'apify_logged', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id and called_at >= seg.t0),\n    'tapline_delta', seg.tap0 - nullif($3, '')::numeric,\n    'apify_delta', nullif($4, '')::numeric - seg.apf0,\n    'apify_unattributed', (nullif($4, '')::numeric - seg.apf0)\n                          - (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id and called_at >= seg.t0),\n    -- round 2 reuses earlier company pages: each reused look-up would have cost 1 credit; scoring uses the no-cache figure\n    'tapline_reused_lookups', (select count(distinct company_li) from bk_items\n                               where run_id = r.run_id and fields->>'company_cached' = 'true'),\n    'tapline_credits_nocache_equiv', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id and not superseded)\n                                     + (select count(distinct company_li) from bk_items\n                                        where run_id = r.run_id and fields->>'company_cached' = 'true'),\n    'calls', (select count(*) from bk_calls where run_id = r.run_id and not superseded),\n    'calls_failed', (select count(*) from bk_calls where run_id = r.run_id and not ok and not superseded),\n    'items', (select count(*) from bk_items where run_id = r.run_id))\n    || case when seg.resumed then jsonb_build_object(\n         'tapline_logged_total', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id),\n         'apify_logged_total', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id),\n         'superseded_calls', (select count(*) from bk_calls where run_id = r.run_id and superseded),\n         'superseded_credits', (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id and superseded),\n         'superseded_usd', (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id and superseded),\n         'resume_gap_final', jsonb_build_object(\n           'tapline', (r.summary->>'tapline_before')::numeric - seg.tap0\n                      - (select coalesce(sum(credits), 0) from bk_calls where run_id = r.run_id and called_at < seg.t0),\n           'apify', seg.apf0 - (r.summary->>'apify_before')::numeric\n                    - (select coalesce(sum(usd_actual), 0) from bk_calls where run_id = r.run_id and called_at < seg.t0)),\n         'first_started_at', r.started_at,\n         'resume_finished_at', now(),\n         'round2_due_at', case when r.round = 1 then now() + interval '72 hours' end) else '{}'::jsonb end\nfrom seg\nwhere r.run_id = seg.run_id\nreturning r.run_id, r.status, r.summary",
+        "options": {
+          "queryReplacement": "={{ [ $(\"Set Run\").first().json.run_id, $(\"Budget Stop\").isExecuted ? String($(\"Budget Stop\").first().json.stop_reason || \"stopped\") : \"\", String($(\"Tapline Credits After\").first().json.total_credits_remaining ?? \"\"), String((($(\"Apify Limits After\").first().json.data || {}).current || {}).monthlyUsageUsd ?? \"\") ] }}"
+        }
+      },
+      "id": "94289c48-f06b-41be-a699-f0682236a140",
+      "name": "Finish Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        5728,
+        864
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "run_id",
+              "value": "={{ $json.run_id }}",
+              "type": "string"
+            },
+            {
+              "id": "p2",
+              "name": "status",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "p3",
+              "name": "items",
+              "value": "={{ Number($json.summary.items) }}",
+              "type": "number"
+            },
+            {
+              "id": "p4",
+              "name": "tapline_logged",
+              "value": "={{ Number($json.summary.tapline_logged) }}",
+              "type": "number"
+            },
+            {
+              "id": "p5",
+              "name": "tapline_delta",
+              "value": "={{ $json.summary.tapline_delta === null || $json.summary.tapline_delta === undefined ? null : Number($json.summary.tapline_delta) }}",
+              "type": "number"
+            },
+            {
+              "id": "p6",
+              "name": "tapline_reconciled",
+              "value": "={{ $json.summary.tapline_delta !== null && Number($json.summary.tapline_logged) === Number($json.summary.tapline_delta) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "p12",
+              "name": "tapline_reused_lookups",
+              "value": "={{ Number($json.summary.tapline_reused_lookups || 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "p13",
+              "name": "tapline_credits_nocache_equiv",
+              "value": "={{ Number($json.summary.tapline_credits_nocache_equiv) }}",
+              "type": "number"
+            },
+            {
+              "id": "p7",
+              "name": "apify_logged",
+              "value": "={{ String($json.summary.apify_logged) }}",
+              "type": "string"
+            },
+            {
+              "id": "p8",
+              "name": "apify_delta",
+              "value": "={{ $json.summary.apify_delta === null || $json.summary.apify_delta === undefined ? '' : String($json.summary.apify_delta) }}",
+              "type": "string"
+            },
+            {
+              "id": "p11",
+              "name": "apify_unattributed",
+              "value": "={{ $json.summary.apify_unattributed === null || $json.summary.apify_unattributed === undefined ? '' : String($json.summary.apify_unattributed) }}",
+              "type": "string"
+            },
+            {
+              "id": "p9",
+              "name": "apify_within_tolerance",
+              "value": "={{ $json.summary.apify_unattributed !== null && $json.summary.apify_unattributed !== undefined && Math.abs(Number($json.summary.apify_unattributed)) <= 0.001 }}",
+              "type": "boolean"
+            },
+            {
+              "id": "p10",
+              "name": "stop_reason",
+              "value": "={{ $json.summary.stop_reason || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "ignoreConversionErrors": true
+        }
+      },
+      "id": "44229975-66a5-4ccb-a74f-8fe0f2065626",
+      "name": "Run Report",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        5952,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## GTM Source Bake-off (Sprint 19, Lab)\nRuns ONLY by hand. Edit **Run Settings**, then Execute workflow.\n- lane: L1 to L5 (L2 needs an L1 run, L3 needs an L2 run of the same kind)\n- round: 1, or 2 for the L1 re-run (depth 25)\n- kind: pilot (1 input, depth 10, follow-up cap 2, top_k 1) or main (set input_limit 0, depth 0, followup_cap 0, top_k 3 for the plan defaults)\n- arms: empty = every arm of the lane\n- run_suffix: only when re-running the same lane on the same day\nEvery provider call goes through BK Tapline Call / BK Apify Run (budget guard, ledger). A guard stop ends the loop and the run is saved as stopped_budget.",
+        "height": 320,
+        "width": 528,
+        "color": 4
+      },
+      "id": "516cbecc-5326-4616-abb4-32fc122dc06b",
+      "name": "Sticky Note 978ba0b0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        96,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Stages\n1. Balances before (free), inputs, run row, one spec per input x arm (L1 odd queries Tapline first).\n2. Loop: one sub-workflow call at a time (never more than 1 Apify run in flight).\n3. Follow-ups: L1 company page per new tapline_details slug; L4 top-K profiles of each Brave search.\n4. Normalize (one adapter per arm) into bk_items, then Apify costs re-read 30 s later.\n5. Balances after and reconciliation into bk_runs.summary.",
+        "height": 320,
+        "width": 592,
+        "color": 5
+      },
+      "id": "c28d72b6-2723-48a4-92b2-82c0f5383c82",
+      "name": "Sticky Note a8d39a46",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        112,
+        560
+      ]
+    }
+  ],
+  "connections": {
+    "Start Bake-off Run": {
+      "main": [
+        [
+          {
+            "node": "Run Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Settings": {
+      "main": [
+        [
+          {
+            "node": "Set Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Run": {
+      "main": [
+        [
+          {
+            "node": "Tapline Credits Before",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tapline Credits Before": {
+      "main": [
+        [
+          {
+            "node": "Apify Limits Before",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify Limits Before": {
+      "main": [
+        [
+          {
+            "node": "Load Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Inputs": {
+      "main": [
+        [
+          {
+            "node": "Build Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Requests": {
+      "main": [
+        [
+          {
+            "node": "Insert Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Run": {
+      "main": [
+        [
+          {
+            "node": "Release Specs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Specs": {
+      "main": [
+        [
+          {
+            "node": "Loop Specs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Stage Raw": {
+      "main": [
+        [
+          {
+            "node": "Build Follow-ups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "By Provider": {
+      "main": [
+        [
+          {
+            "node": "Call Tapline",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Tapline": {
+      "main": [
+        [
+          {
+            "node": "Loop Specs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Budget Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Specs": {
+      "main": [
+        [
+          {
+            "node": "Load Stage Raw",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "By Provider",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Apify": {
+      "main": [
+        [
+          {
+            "node": "Loop Specs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Budget Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Budget Stop": {
+      "main": [
+        [
+          {
+            "node": "Load Raw",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Has Follow-ups?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Follow-ups?": {
+      "main": [
+        [
+          {
+            "node": "Split Follow-ups",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Raw",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Loop Follow-ups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Raw": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Tapline FU": {
+      "main": [
+        [
+          {
+            "node": "Loop Follow-ups",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Budget Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Load Raw",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call Tapline FU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Insert Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Items": {
+      "main": [
+        [
+          {
+            "node": "Apify Calls",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify Calls": {
+      "main": [
+        [
+          {
+            "node": "Any Apify Runs?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Apify Runs?": {
+      "main": [
+        [
+          {
+            "node": "Wait 30s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tapline Credits After",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 30s": {
+      "main": [
+        [
+          {
+            "node": "Re-read Apify Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-read Apify Run": {
+      "main": [
+        [
+          {
+            "node": "Update Cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Cost": {
+      "main": [
+        [
+          {
+            "node": "Tapline Credits After",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tapline Credits After": {
+      "main": [
+        [
+          {
+            "node": "Apify Limits After",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify Limits After": {
+      "main": [
+        [
+          {
+            "node": "Finish Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finish Run": {
+      "main": [
+        [
+          {
+            "node": "Run Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "active": false,
+  "isArchived": false,
+  "pinData": {}
+}

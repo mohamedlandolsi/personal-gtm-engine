@@ -47,7 +47,9 @@ const BK_JSON = [
 // A header row of an exported bk_ table (CSV, TSV, JSON lines): 3 or more bk_ column names on one line.
 const BK_COLS = ['call_id', 'item_id', 'run_id', 'entity_key', 'blind_code', 'apify_run_id', 'usd_actual', 'items_returned', 'company_li', 'fill_score', 'is_person'];
 const TABULAR = /\.(csv|tsv|json|jsonl|ndjson|txt)$/i;
-const bkHeader = (line) => BK_COLS.filter(c => new RegExp(`(^|[,\\t;"'\\s])${c}($|[,\\t;"'\\s:])`).test(line)).length >= 3;
+// An n8n export puts a whole Code or SQL node on one JSON line ("jsCode": "...", "query": "..."): that is code, not a header.
+const N8N_CODE = /^\s*"(?:jsCode|pythonCode|code|query)"\s*:\s*"/;
+const bkHeader = (line) => !N8N_CODE.test(line) && BK_COLS.filter(c => new RegExp(`(^|[,\\t;"'\\s])${c}($|[,\\t;"'\\s:])`).test(line)).length >= 3;
 
 const args = process.argv.slice(2);
 const files = (args.length ? args : execSync('git ls-files', { encoding: 'utf8' }).split('\n'))

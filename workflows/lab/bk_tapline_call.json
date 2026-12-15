@@ -1,0 +1,356 @@
+{
+  "name": "BK Tapline Call",
+  "description": "Sprint 19 Lab sub-workflow: budget guard, one Tapline GET with cursor pagination, one bk_calls row per page plus raw items in bk_raw. Never errors on a provider status.",
+  "nodes": [
+    {
+      "id": "49a50798-61fc-4184-b04c-46dfc4db25d8",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "run_id",
+              "type": "string"
+            },
+            {
+              "name": "lane",
+              "type": "string"
+            },
+            {
+              "name": "arm",
+              "type": "string"
+            },
+            {
+              "name": "query_id",
+              "type": "string"
+            },
+            {
+              "name": "path",
+              "type": "string"
+            },
+            {
+              "name": "query",
+              "type": "object"
+            },
+            {
+              "name": "unit_credits",
+              "type": "number"
+            },
+            {
+              "name": "max_pages",
+              "type": "number"
+            },
+            {
+              "name": "is_person",
+              "type": "boolean"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "df26088a-e754-46ca-8a09-0389c067d434",
+      "name": "Guard",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select bk_guard('tapline', $1::numeric) as remaining",
+        "options": {
+          "queryReplacement": "={{ [ Number($json.unit_credits) * Number($json.max_pages) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "id": "d1c6dc0f-2f0c-4f31-af3f-e68bfbabe7cf",
+      "name": "Stamp t0",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t0",
+              "name": "t0",
+              "value": "={{ $now.toMillis() }}",
+              "type": "number"
+            },
+            {
+              "id": "remaining",
+              "name": "remaining",
+              "value": "={{ Number($json.remaining) }}",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4bd19832-bbfe-4b5c-901f-8987da449889",
+      "name": "Tapline GET",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.tapline.sh{{ $(\"When Executed by Another Workflow\").first().json.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={{ JSON.stringify($(\"When Executed by Another Workflow\").first().json.query || {}) }}",
+        "options": {
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 250
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "cursor",
+                    "value": "={{ $response.body.pagination.next_cursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body || !$response.body.pagination || !$response.body.pagination.next_cursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": "={{ $(\"When Executed by Another Workflow\").first().json.max_pages }}",
+              "requestInterval": 250
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Tapline API"
+        }
+      }
+    },
+    {
+      "id": "c0534f00-5a17-4834-9a1b-515f84f7c4a8",
+      "name": "Shape Pages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// One bk_calls row per HTTP request (page). Never throws on a provider error.\nconst inp = $('When Executed by Another Workflow').first().json;\nconst t0 = Number($('Stamp t0').first().json.t0);\nconst pages = $input.all();\nconst ms = Math.round((Date.now() - t0) / Math.max(1, pages.length));\nconst ARRAY_KEYS = ['jobs', 'results', 'items'];\nreturn pages.map((p, i) => {\n  const r = p.json || {};\n  let body = r.body;\n  if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { /* keep text */ } }\n  const status = Number(r.statusCode || r.status || 0);\n  const ok = status >= 200 && status < 300;\n  const key = body && typeof body === 'object' ? ARRAY_KEYS.find(k => Array.isArray(body[k])) : null;\n  const raw = ok ? (key ? body[key] : [body]) : [];\n  const msg = body && typeof body === 'object' ? (body.message || body.detail || body.error) : body;\n  return { json: {\n    run_id: inp.run_id, query_id: inp.query_id || null, lane: inp.lane, provider: 'tapline', arm: inp.arm,\n    target: inp.path, request: Object.assign({}, inp.query || {}, { page: i + 1 }), page: i + 1,\n    http_status: status, ok, error: ok ? null : String(typeof msg === 'object' ? JSON.stringify(msg) : (msg || r.statusMessage || 'http ' + status)).slice(0, 500),\n    latency_ms: ms, items_returned: raw.length, credits: ok ? Number(inp.unit_credits || 0) : 0, usd_actual: 0,\n    apify_run_id: null, is_person: inp.is_person === true, raw\n  } };\n});"
+      }
+    },
+    {
+      "id": "27f51928-831f-4305-b4fb-45ff213166df",
+      "name": "Log Call",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with j as (select $1::jsonb as j),\nc as (\n  insert into bk_calls (run_id, query_id, lane, provider, arm, target, request, page, http_status, ok, error,\n                        latency_ms, items_returned, credits, usd_actual, apify_run_id)\n  select j->>'run_id', nullif(j->>'query_id', ''), j->>'lane', j->>'provider', j->>'arm', j->>'target',\n         coalesce(j->'request', '{}'::jsonb), coalesce((j->>'page')::int, 1), (j->>'http_status')::int,\n         coalesce((j->>'ok')::boolean, false), nullif(j->>'error', ''), (j->>'latency_ms')::int,\n         coalesce((j->>'items_returned')::int, 0), coalesce((j->>'credits')::numeric, 0),\n         coalesce((j->>'usd_actual')::numeric, 0), nullif(j->>'apify_run_id', '')\n  from j\n  returning call_id\n),\nr as (\n  -- L1 to L3: person keys (employees, jobPoster*, recruiter*) are stripped before storage (ADR-151); L4/L5 keep is_person payloads\n  insert into bk_raw (call_id, item, is_person)\n  select c.call_id,\n         case when j.j->>'lane' in ('L1', 'L2', 'L3') then bk_strip_person(x) else x end,\n         coalesce((j.j->>'is_person')::boolean, false)\n  from c cross join j cross join lateral jsonb_array_elements(coalesce(j.j->'raw', '[]'::jsonb)) as x\n  returning 1\n)\nselect c.call_id, (select count(*) from r)::int as raw_rows from c",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Neon GTM"
+        }
+      }
+    },
+    {
+      "id": "e8a223e7-a2a4-4617-bcb7-7e59e32037f0",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "call_ids",
+              "name": "call_ids",
+              "value": "={{ $(\"Log Call\").all().map(i => Number(i.json.call_id)) }}",
+              "type": "array"
+            },
+            {
+              "id": "ok",
+              "name": "ok",
+              "value": "={{ $(\"Shape Pages\").all().every(i => i.json.ok) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "pages",
+              "name": "pages",
+              "value": "={{ $(\"Shape Pages\").all().length }}",
+              "type": "number"
+            },
+            {
+              "id": "items_returned",
+              "name": "items_returned",
+              "value": "={{ $(\"Shape Pages\").all().reduce((s, i) => s + i.json.items_returned, 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "credits",
+              "name": "credits",
+              "value": "={{ $(\"Shape Pages\").all().reduce((s, i) => s + i.json.credits, 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "raw_rows",
+              "name": "raw_rows",
+              "value": "={{ $(\"Log Call\").all().reduce((s, i) => s + Number(i.json.raw_rows), 0) }}",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "eb96c989-9427-4290-865a-b372dd990b8e",
+      "name": "Sticky Note c76c0d64",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## BK Tapline Call (Sprint 19, Lab)\nOne logging path for every Tapline request (ADR-147).\n1. Guard: bk_guard() with the worst case (unit_credits x max_pages). Over the cap it raises and the run stops.\n2. GET with cursor pagination, 250 ms between requests (under 5 req/s). Never errors on a provider status.\n3. Shape Pages: one bk_calls row per page; credits only on 2xx (404 and 422 cost 0).\n4. Log Call: bk_calls row and its bk_raw items in one statement.\nCalled by GTM Source Bake-off. Never run in production mode by Claude.",
+        "color": 5
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard": {
+      "main": [
+        [
+          {
+            "node": "Stamp t0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stamp t0": {
+      "main": [
+        [
+          {
+            "node": "Tapline GET",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tapline GET": {
+      "main": [
+        [
+          {
+            "node": "Shape Pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Pages": {
+      "main": [
+        [
+          {
+            "node": "Log Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Call": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "active": false,
+  "isArchived": false,
+  "pinData": {}
+}
