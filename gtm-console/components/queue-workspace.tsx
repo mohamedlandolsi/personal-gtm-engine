@@ -109,7 +109,7 @@ function Row({
         )}
       >
         <div className="flex items-center gap-3">
-          <span className="min-w-0 truncate font-semibold">{row.company_name ?? "Unknown company"}</span>
+          <span className="min-w-0 truncate font-medium">{row.company_name ?? "Unknown company"}</span>
           <ScoreMeter score={row.final_score} />
           <span className="tabular ml-auto shrink-0 text-[0.8125rem] text-ink-3">{row.age}</span>
         </div>
@@ -143,7 +143,7 @@ function Row({
           </span>
         </div>
         {row.first_line ? (
-          <p className="line-clamp-2 font-serif text-[1.0625rem] leading-relaxed">{row.first_line}</p>
+          <p className="line-clamp-2 text-[1.0625rem] leading-relaxed">{row.first_line}</p>
         ) : row.note ? (
           <p className="line-clamp-2 text-[0.8125rem] text-muted-foreground">{row.note}</p>
         ) : null}

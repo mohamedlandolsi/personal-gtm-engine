@@ -50,7 +50,7 @@ export function BakeoffCalls({ rows, budget }: { rows: CallRow[]; budget: Budget
         if (mine.length === 0) return null;
         return (
           <section key={lane.key} className="space-y-2">
-            <h2 className="text-[1.0625rem] leading-snug font-semibold">
+            <h2 className="text-[1.0625rem] leading-snug font-medium">
               {lane.key} {lane.title}
             </h2>
             <div className="hidden overflow-hidden rounded-lg border bg-card md:block">
@@ -95,7 +95,7 @@ export function BakeoffCalls({ rows, budget }: { rows: CallRow[]; budget: Budget
                 return (
                   <li key={r.arm} className="tabular space-y-1 px-4 py-3">
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="font-semibold wrap-anywhere">{r.arm.replace(/_/g, " ")}</span>
+                      <span className="font-medium wrap-anywhere">{r.arm.replace(/_/g, " ")}</span>
                       <span className="font-medium">{c.main}</span>
                     </div>
                     <p className="text-[0.8125rem] text-muted-foreground">

@@ -1,22 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Newsreader, Schibsted_Grotesk } from "next/font/google";
+import { Atkinson_Hyperlegible_Mono, Host_Grotesk } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
-// UI face for all chrome; Newsreader only for outreach copy inside the message sheet.
-const ui = Schibsted_Grotesk({
+// Hallmark Console: Host Grotesk for everything a person reads, outreach copy included.
+// Atkinson Hyperlegible Mono only for what was measured: scores, times, counts, ids, JSON.
+const ui = Host_Grotesk({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500"],
   variable: "--font-ui",
   display: "swap",
 });
 
-const reading = Newsreader({
+const data = Atkinson_Hyperlegible_Mono({
   subsets: ["latin"],
   weight: ["400", "500"],
-  style: ["normal", "italic"],
-  variable: "--font-reading",
+  variable: "--font-data",
   display: "swap",
 });
 
@@ -28,8 +28,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F3F4F1" },
-    { media: "(prefers-color-scheme: dark)", color: "#1B1E22" },
+    // --paper in app/tokens.css, as hex for the browser bar
+    { media: "(prefers-color-scheme: light)", color: "#F5F3EF" },
+    { media: "(prefers-color-scheme: dark)", color: "#0D1013" },
   ],
 };
 
@@ -38,7 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${ui.variable} ${reading.variable} h-full antialiased`}
+      className={`${ui.variable} ${data.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <ThemeProvider>

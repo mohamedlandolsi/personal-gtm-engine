@@ -15,7 +15,7 @@ export function ScoreLedger({ breakdown }: { breakdown: string | null }) {
               style={{ width: `${Math.max(0, Math.min(100, r.value))}%` }}
             />
           </span>
-          <dd className="tabular text-right font-semibold">{r.value}</dd>
+          <dd className="text-right font-mono text-sm tabular-nums">{r.value}</dd>
         </div>
       ))}
     </dl>

@@ -39,19 +39,19 @@ export function ConfigDiff({ before, after }: { before: string; after: string })
       <p className="tabular text-[0.8125rem] text-muted-foreground">
         {added} {added === 1 ? "line" : "lines"} added, {removed} removed
       </p>
-      <div className="overflow-hidden rounded-md border font-mono text-[0.8125rem] leading-5">
+      <div className="overflow-hidden rounded-md border text-[0.8125rem] leading-5">
         {rows.map((r, i) =>
           r.kind === "gap" ? (
-            <div key={i} className="bg-secondary px-3 py-1 font-sans text-ink-3">
+            <div key={i} className="bg-secondary px-3 py-1 text-ink-3">
               {r.count} unchanged {r.count === 1 ? "line" : "lines"}
             </div>
           ) : (
             <div
               key={i}
               className={cn(
-                "grid grid-cols-[1.25rem_1fr] px-2 whitespace-pre-wrap wrap-anywhere",
-                r.kind === "add" && "bg-state-approved-tint text-state-approved",
-                r.kind === "del" && "bg-danger-tint text-danger",
+                "grid grid-cols-[1.25rem_1fr] px-2 font-mono whitespace-pre-wrap wrap-anywhere",
+                r.kind === "add" && "bg-ok-soft text-ok",
+                r.kind === "del" && "bg-bad-soft text-bad",
               )}
             >
               <span aria-hidden className="select-none">{r.kind === "add" ? "+" : r.kind === "del" ? "−" : " "}</span>

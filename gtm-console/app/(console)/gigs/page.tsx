@@ -113,7 +113,7 @@ export default async function GigsPage({ searchParams }: PageProps<"/gigs">) {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl leading-tight font-semibold">Gigs</h1>
+      <h1 className="text-2xl leading-tight font-medium">Gigs</h1>
       <p className="max-w-[70ch] text-[0.9375rem] text-muted-foreground">
         Public posts where someone hires for n8n, Clay, HubSpot or automation work. Reply drafts go to the review queue
         under the Gig track. Nothing is sent from here.
@@ -145,12 +145,12 @@ export default async function GigsPage({ searchParams }: PageProps<"/gigs">) {
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
                     {link ? (
-                      <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-1.5 font-semibold hover:underline">
+                      <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-1.5 font-medium hover:underline">
                         <span className="min-w-0 wrap-anywhere">{title}</span>
                         <ExternalLink className="mt-1 size-3.5 shrink-0" aria-label="Opens the post" role="img" />
                       </a>
                     ) : (
-                      <span className="font-semibold wrap-anywhere">{title}</span>
+                      <span className="font-medium wrap-anywhere">{title}</span>
                     )}
                     <p className="text-[0.8125rem] text-muted-foreground">
                       {[PLATFORM_LABELS[g.platform] ?? g.platform, [g.poster, g.poster_company].filter(Boolean).join(" at ") || null]
@@ -189,7 +189,7 @@ export default async function GigsPage({ searchParams }: PageProps<"/gigs">) {
       )}
 
       <section className="space-y-3 rounded-lg border bg-card p-4">
-        <h2 className="text-[1.0625rem] leading-snug font-semibold">Add a post by hand</h2>
+        <h2 className="text-[1.0625rem] leading-snug font-medium">Add a post by hand</h2>
         <p className="text-[0.9375rem] text-muted-foreground">
           Found a post yourself? Paste it here. Forum links keep their topic number, so the same post is never added twice.
         </p>

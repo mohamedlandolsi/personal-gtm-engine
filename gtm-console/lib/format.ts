@@ -176,26 +176,29 @@ export function displayState(approval_status: string, send_status: string): Disp
   }
 }
 
-// Text + tint classes for a draft's state (gtm-console-ui StatusChip).
+// Text + tint classes for a draft's state (StatusChip). Colour says whose move it is (DESIGN.md):
+// amber, waiting on you (pending, edited, approved but not sent); green, it worked; red, check this; grey, closed.
+// The chip always names the state too, so colour is never the only signal.
+const WAITING = "text-signal bg-signal-soft";
 export const STATE_CLASSES: Record<DisplayState, string> = {
-  pending: "text-state-pending bg-state-pending-tint",
-  edited: "text-state-edited bg-state-edited-tint",
-  approved: "text-state-approved bg-state-approved-tint",
-  rejected: "text-state-rejected bg-state-rejected-tint",
-  sent: "text-state-sent bg-state-sent-tint",
-  superseded: "text-state-superseded line-through",
-  needs_redraft: "text-state-redraft bg-state-redraft-tint",
+  pending: WAITING,
+  edited: WAITING,
+  approved: WAITING,
+  rejected: "text-ink-3 bg-paper-3",
+  sent: "text-ok bg-ok-soft",
+  superseded: "text-ink-3 line-through",
+  needs_redraft: "text-bad bg-bad-soft",
 };
 
 // Left state rule for rows and the message sheet.
 export const STATE_RULE: Record<DisplayState, string> = {
-  pending: "border-l-state-pending",
-  edited: "border-l-state-edited",
-  approved: "border-l-state-approved",
-  rejected: "border-l-state-rejected",
-  sent: "border-l-state-sent",
-  superseded: "border-l-state-superseded",
-  needs_redraft: "border-l-state-redraft",
+  pending: "border-l-signal",
+  edited: "border-l-signal",
+  approved: "border-l-signal",
+  rejected: "border-l-rule-2",
+  sent: "border-l-ok",
+  superseded: "border-l-rule-2",
+  needs_redraft: "border-l-bad",
 };
 
 // Sprint 14: machine labels in words ("demo_brief" -> "demo brief"). Free text is left alone.

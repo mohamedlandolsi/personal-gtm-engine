@@ -55,7 +55,7 @@ export default async function ConfigPage({ searchParams }: PageProps<"/config">)
   if (!latest) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl leading-tight font-semibold">Config</h1>
+        <h1 className="text-2xl leading-tight font-medium">Config</h1>
         <div className="rounded-lg border bg-card px-4 py-8 text-center">
           <p>No config saved yet. The first sync imports it from the Sheet.</p>
           <Link href="/runs" className="mt-2 inline-block font-medium underline underline-offset-4">Check sync runs</Link>
@@ -67,7 +67,7 @@ export default async function ConfigPage({ searchParams }: PageProps<"/config">)
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <h1 className="text-2xl leading-tight font-semibold">Config</h1>
+        <h1 className="text-2xl leading-tight font-medium">Config</h1>
         <p className="text-[0.9375rem] text-muted-foreground">
           Saved {timeAgo(latest.created_at.toISOString())} by {latest.created_by}.{" "}
           {latest.pushed_to_sheet_at ? "In the Sheet." : "Waiting to sync to the Sheet."}
@@ -77,20 +77,20 @@ export default async function ConfigPage({ searchParams }: PageProps<"/config">)
       <ConfigWorkspace key={latest.id} savedText={latest.payload_text} savedRev={latest.rev} />
 
       <section id="versions" className="space-y-3 rounded-lg border bg-card p-4">
-        <h2 className="text-[1.0625rem] font-semibold">Versions</h2>
+        <h2 className="text-[1.0625rem] font-medium">Versions</h2>
         <ol className="divide-y divide-border">
           {versions.map((v) => {
             const open = v.id === compareId;
             return (
               <li key={v.id} id={`v${v.id}`} className="space-y-2 py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="font-mono text-[0.8125rem] font-semibold break-all">{v.rev}</span>
+                  <span className="font-mono text-[0.8125rem] font-medium break-all">{v.rev}</span>
                   {v.pushed_to_sheet_at ? (
                     <span className="inline-flex h-6 items-center rounded bg-secondary px-2 text-[0.8125rem] font-medium">
                       In Sheet
                     </span>
                   ) : null}
-                  {v.id === latest.id ? <span className="text-[0.8125rem] font-semibold">Current</span> : null}
+                  {v.id === latest.id ? <span className="text-[0.8125rem] font-medium">Current</span> : null}
                   <span
                     className="tabular ml-auto text-[0.8125rem] text-ink-3"
                     title={v.created_at.toISOString()}

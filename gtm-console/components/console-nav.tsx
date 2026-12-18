@@ -63,7 +63,7 @@ function NavLinks({ variant, active }: { variant: Variant; active: string | null
               variant === "top"
                 ? cn(
                     "rounded-md px-2.5 py-1.5 text-[0.9375rem] text-muted-foreground hover:text-foreground",
-                    on && "font-semibold text-foreground",
+                    on && "font-medium text-foreground",
                   )
                 : cn(BOTTOM_ITEM, on && "text-foreground")
             }

@@ -169,7 +169,7 @@ function SampleList({ rows, dropped, mode }: { rows: SampleRow[]; dropped: numbe
         {items.map((it) => (
           <li key={it.key} className="space-y-1 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-semibold">{it.company}</span>
+              <span className="font-medium">{it.company}</span>
               {it.domain ? <span className="text-[0.8125rem]">{domainLink(it)}</span> : null}
             </div>
             {it.trigger ? <p className="wrap-anywhere">{it.trigger}</p> : null}
@@ -197,7 +197,7 @@ function SampleList({ rows, dropped, mode }: { rows: SampleRow[]; dropped: numbe
           {items.map((it) => (
             <tr key={it.key} className="align-top">
               <td className="min-w-36 py-2.5 pr-3">
-                <span className="block font-semibold">{it.company}</span>
+                <span className="block font-medium">{it.company}</span>
                 {it.domain ? <span className="text-[0.8125rem]">{domainLink(it)}</span> : null}
               </td>
               <td className="py-2.5 pr-3 wrap-anywhere">{it.trigger}</td>
@@ -246,7 +246,7 @@ function Fact({ term, value, warn = false }: { term: string; value: string | nul
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3 rounded-lg border bg-card p-4">
-      <h2 className="text-[1.0625rem] leading-snug font-semibold">{title}</h2>
+      <h2 className="text-[1.0625rem] leading-snug font-medium">{title}</h2>
       {children}
     </section>
   );
@@ -383,7 +383,7 @@ export async function DraftDetail({ id, mode }: { id: string; mode: "page" | "pa
           </Link>
         ) : null}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Title className="text-2xl leading-tight font-semibold">{d.company_name ?? "Unknown company"}</Title>
+          <Title className="text-2xl leading-tight font-medium">{d.company_name ?? "Unknown company"}</Title>
           <ScoreMeter score={d.final_score} />
           <FadeStatusChip state={displayState(d.approval_status, d.send_status)} />
           {/* Provenance, not a draft state: a neutral chip. */}
@@ -607,7 +607,7 @@ export async function DraftDetail({ id, mode }: { id: string; mode: "page" | "pa
 
           <Panel title="Contact">
             <div className="space-y-1">
-              <p className="font-semibold">{d.contact_name ?? "No contact"}</p>
+              <p className="font-medium">{d.contact_name ?? "No contact"}</p>
               {d.contact_title ? <p className="text-muted-foreground">{d.contact_title}</p> : null}
               {d.contact_email ? <p className="break-all">{d.contact_email}</p> : null}
               {d.email_status ? (

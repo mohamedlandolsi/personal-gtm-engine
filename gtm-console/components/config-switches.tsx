@@ -92,7 +92,7 @@ export function ConfigSwitches({ savedText, editorDirty }: { savedText: string; 
 
   return (
     <section className="space-y-4 rounded-lg border bg-card p-4">
-      <h2 className="text-[1.0625rem] font-semibold">Quick switches</h2>
+      <h2 className="text-[1.0625rem] font-medium">Quick switches</h2>
       {editorDirty ? (
         <p className="text-[0.8125rem] text-muted-foreground">
           Save or reset your edits in the JSON editor first. A switch saves the last saved version.
@@ -136,7 +136,7 @@ export function ConfigSwitches({ savedText, editorDirty }: { savedText: string; 
           >
             <Minus aria-hidden />
           </Button>
-          <span className="tabular w-10 text-center text-lg font-semibold" aria-live="polite">{cap}</span>
+          <span className="tabular w-10 text-center text-lg font-medium" aria-live="polite">{cap}</span>
           <Button
             variant="outline"
             size="icon"

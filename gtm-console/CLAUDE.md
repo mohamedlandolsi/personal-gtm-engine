@@ -29,7 +29,8 @@ The schema lives in ../db/schema.sql. Read it before writing any query.
 
 ## UI rules
 - Mobile first: every screen must work at 390 px wide. Approvals happen on a phone.
-- shadcn/ui + Tailwind. Calm, dense ops look. Status colors: pending amber, edited blue, approved green, rejected gray, sent violet, superseded gray with strikethrough, needs re-draft orange.
+- shadcn/ui + Tailwind, styled by DESIGN.md (Hallmark Console). Read it before any UI change; it wins over the older gtm-console-ui skill. Colours live in app/tokens.css only.
+- Status colors say whose move it is: pending, edited and approved amber; sent green; needs re-draft red; rejected gray; superseded gray with strikethrough. The chip always names the state.
 - Show database error strings verbatim in a toast (they are written to be readable).
 - No em dashes in any UI text.
 

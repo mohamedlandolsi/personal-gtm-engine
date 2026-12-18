@@ -91,7 +91,7 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl leading-tight font-semibold">Accounts</h1>
+      <h1 className="text-2xl leading-tight font-medium">Accounts</h1>
 
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <form action="/accounts" className="flex flex-1 gap-2" role="search">
@@ -139,10 +139,10 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
               <li key={a.account_id}>
                 <Link href={detail(a.account_id)} className="block space-y-1 px-4 py-3 hover:bg-secondary">
                   <div className="flex items-center gap-3">
-                    <span className="min-w-0 truncate font-semibold">{a.company_name ?? a.account_id}</span>
+                    <span className="min-w-0 truncate font-medium">{a.company_name ?? a.account_id}</span>
                     <ScoreMeter score={a.final_score} />
                     <AgentChip source={a.source} />
-                    {a.priority === "true" ? <span className="text-[0.8125rem] font-semibold">Priority</span> : null}
+                    {a.priority === "true" ? <span className="text-[0.8125rem] font-medium">Priority</span> : null}
                   </div>
                   <div className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
                     <span className="min-w-0 truncate">{a.domain}</span>
@@ -182,7 +182,7 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
                   <tr key={a.account_id} className="hover:bg-secondary">
                     <td className="max-w-[16rem] px-4 py-3">
                       <div className="flex items-center gap-2">
-                        <Link href={detail(a.account_id)} className="min-w-0 font-semibold hover:underline">
+                        <Link href={detail(a.account_id)} className="min-w-0 font-medium hover:underline">
                           <span className="block truncate">{a.company_name ?? a.account_id}</span>
                         </Link>
                         <AgentChip source={a.source} />
@@ -193,7 +193,7 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
                       </span>
                     </td>
                     <td className="px-3 py-3"><ScoreMeter score={a.final_score} /></td>
-                    <td className="px-3 py-3 font-semibold">{a.priority === "true" ? "Yes" : ""}</td>
+                    <td className="px-3 py-3 font-medium">{a.priority === "true" ? "Yes" : ""}</td>
                     <td className="px-3 py-3"><AccountStatus status={a.status} block={a.block_reason} /></td>
                     <td className="px-3 py-3 text-muted-foreground">{words(a.enrichment_status)}</td>
                     <td className="px-3 py-3 text-muted-foreground">{words(a.clay_status)}</td>

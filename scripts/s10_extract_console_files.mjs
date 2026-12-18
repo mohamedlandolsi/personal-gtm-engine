@@ -6,7 +6,7 @@
 //   node scripts/s10_extract_console_files.mjs            write files into gtm-console/
 //   node scripts/s10_extract_console_files.mjs --check    exit 1 if a guarded file differs or a reworked file lost a safety line
 //   node scripts/s10_extract_console_files.mjs --force    also overwrite files that P1 to P5 reworked
-// Options: --guide <path to the Sprint 10 guide .md>  (default: ../../Sprint 10 - Ops Console  Neon Guide.md)
+// Options: --guide <path to the Sprint 10 guide .md>  (default: ../../Sprints/Sprint 10 - Ops Console  Neon Guide.md)
 //          --app <app folder>                         (default: gtm-console)
 import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -19,7 +19,9 @@ const FORCE = args.includes("--force");
 // Files create-next-app generates and the guide replaces on the first write. Written once, then kept.
 const FIRST_RUN = !existsSync(resolve(opt("--app", "gtm-console"), "lib", "auth-token.ts"));
 const REPLACE_TEMPLATE = new Set(FIRST_RUN ? ["app/layout.tsx", "app/page.tsx", "CLAUDE.md"] : []);
-const guidePath = resolve(opt("--guide", "../../Sprint 10 - Ops Console  Neon Guide.md"));
+// The guide moved into Sprints/ after Sprint 10; the old spot is still tried for older checkouts.
+const GUIDE_DEFAULTS = ["../../Sprints/Sprint 10 - Ops Console  Neon Guide.md", "../../Sprint 10 - Ops Console  Neon Guide.md"];
+const guidePath = resolve(opt("--guide", GUIDE_DEFAULTS.find((p) => existsSync(resolve(p))) ?? GUIDE_DEFAULTS[0]));
 const appDir = resolve(opt("--app", "gtm-console"));
 
 const md = readFileSync(guidePath, "utf8").replace(/\r\n/g, "\n");

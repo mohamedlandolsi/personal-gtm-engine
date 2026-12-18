@@ -51,7 +51,7 @@ function Badge({ strong = false, children }: { strong?: boolean; children: React
     <span
       className={
         strong
-          ? "inline-flex h-6 items-center rounded bg-primary px-2 text-[0.8125rem] font-medium text-primary-foreground"
+          ? "inline-flex h-6 items-center rounded border border-rule-2 px-2 text-[0.8125rem] font-medium text-foreground"
           : "inline-flex h-6 items-center rounded border px-2 text-[0.8125rem] font-medium text-muted-foreground"
       }
     >
@@ -75,7 +75,7 @@ function Arm({ r }: { r: ScoreRow }) {
   return (
     <li className="space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="font-semibold wrap-anywhere">{r.arm.replace(/_/g, " ")}</span>
+        <span className="font-medium wrap-anywhere">{r.arm.replace(/_/g, " ")}</span>
         {r.is_winner ? <Badge strong>{r.tie ? "Winner, tie won on cost" : "Winner"}</Badge> : null}
         {r.indicative ? <Badge>Indicative</Badge> : null}
         {r.eligible ? null : <Badge>Cannot win, precision under 70%</Badge>}
@@ -123,7 +123,7 @@ export function BakeoffScorecard({ rows, hidden }: { rows: ScoreRow[]; hidden: {
         const brackets = [...new Set(mine.map((r) => r.bracket))];
         return (
           <section key={lane.key} className="space-y-2">
-            <h2 className="text-[1.0625rem] leading-snug font-semibold">
+            <h2 className="text-[1.0625rem] leading-snug font-medium">
               {lane.key} {lane.title}
             </h2>
             {lock ? (

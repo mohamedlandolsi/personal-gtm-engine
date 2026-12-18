@@ -1,0 +1,35 @@
+/* Hallmark · checked: 2026-12-18 · genre: modern-minimal · shape: app screen · theme: Console (by request) · console: graphite and paper
+ * built: the project · redesign: restyle (phase 1 of docs/console-redesign/PLAN.md) · v2.0.0 */
+
+/*
+  The console's colours, fonts and radii, in one place. globals.css points the shadcn names at these.
+  Dark is Hallmark Console "graphite" as published. Light is its "paper" colourway: the theme gives four
+  values, the rest are derived, and the amber is darker than the theme's so text on paper stays above 5:1.
+  Names avoid shadcn's: its `accent` is a hover grey and its `muted` a quiet surface, so the amber is
+  `signal` and the secondary text is `ink-muted`.
+
+  Colour answers one question, whose move is it:
+    signal (amber) you    cool (blue) a machine    ok (green) it worked    bad (red) it failed or check this
+    rules and ink-muted (grey) closed
+*/
+:root {
+  --paper: oklch(96.5% 0.006 85);   --paper-2: oklch(99.5% 0.003 85);  --paper-3: oklch(94% 0.008 85);
+  --ink: oklch(19% 0.010 60);       --ink-2: oklch(34% 0.010 60);      --ink-muted: oklch(47% 0.012 60);
+  --rule: oklch(88% 0.008 85);      --rule-2: oklch(78% 0.010 85);     --field: oklch(62% 0.012 75);
+  --signal: oklch(50% 0.125 70);    --signal-ink: oklch(99% 0.010 85); --signal-soft: oklch(93% 0.050 80);
+  --cool: oklch(49% 0.14 250);      --cool-soft: oklch(94% 0.025 250);
+  --ok: oklch(47% 0.12 150);        --ok-soft: oklch(94% 0.040 150);
+  --bad: oklch(52% 0.18 27);        --bad-soft: oklch(94% 0.030 25);
+
+  --radius-chip: 4px; --radius-control: 6px; --radius-panel: 10px;
+}
+
+.dark {
+  --paper: oklch(17% 0.008 250);    --paper-2: oklch(21% 0.009 250);   --paper-3: oklch(13.5% 0.007 250);
+  --ink: oklch(95% 0.005 250);      --ink-2: oklch(83% 0.008 250);     --ink-muted: oklch(71% 0.010 250);
+  --rule: oklch(31% 0.010 250);     --rule-2: oklch(42% 0.012 250);    --field: oklch(54% 0.012 250);
+  --signal: oklch(82% 0.15 80);     --signal-ink: oklch(18% 0.04 75);  --signal-soft: oklch(29% 0.05 80);
+  --cool: oklch(77% 0.12 245);      --cool-soft: oklch(29% 0.05 245);
+  --ok: oklch(76% 0.15 150);        --ok-soft: oklch(24.5% 0.03 150);
+  --bad: oklch(70% 0.17 25);        --bad-soft: oklch(24.5% 0.035 25);
+}

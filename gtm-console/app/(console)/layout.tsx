@@ -15,7 +15,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-4 px-4 md:px-6">
-          <Link href="/queue" className="shrink-0 font-semibold">GTM Console</Link>
+          <Link href="/queue" className="shrink-0 font-medium">GTM Console</Link>
           <nav aria-label="Sections" className="hidden items-center gap-1 sm:flex">
             <Suspense fallback={<ConsoleNavStatic variant="top" />}>
               <ConsoleNav variant="top" />

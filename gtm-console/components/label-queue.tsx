@@ -216,7 +216,7 @@ export function LabelQueue({ items }: { items: LabelItem[] }) {
         <div className="grid gap-4 pb-16 sm:pb-0 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <article ref={articleRef} className="scroll-mt-16 space-y-4 rounded-lg border bg-card p-4 sm:p-6">
             <div className="space-y-1">
-              <h2 ref={headingRef} tabIndex={-1} className="text-[1.0625rem] leading-snug font-semibold wrap-anywhere focus-visible:outline-none!">
+              <h2 ref={headingRef} tabIndex={-1} className="text-[1.0625rem] leading-snug font-medium wrap-anywhere focus-visible:outline-none!">
                 {item.title ?? item.company ?? "No title"}
               </h2>
               {item.title && item.company ? <p className="text-muted-foreground wrap-anywhere">{item.company}</p> : null}
@@ -303,7 +303,7 @@ export function LabelQueue({ items }: { items: LabelItem[] }) {
               />
             </div>
             {/* Phones: fixed above the tab bar (h-14). From sm up: the last row of the panel. */}
-            <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t bg-card px-3 py-2 shadow-lg sm:static sm:z-auto sm:border-0 sm:p-0 sm:shadow-none">
+            <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t bg-popover px-3 py-2 shadow-lg sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
               <div className="flex items-center gap-2">
                 <Button className="h-11 flex-[2] sm:h-9" disabled={!ready || pending} onClick={save}>
                   {pending ? "Saving" : "Save label"}

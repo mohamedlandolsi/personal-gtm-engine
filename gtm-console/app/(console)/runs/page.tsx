@@ -166,7 +166,7 @@ function Expandable({ text }: { text: string | null }) {
 // Failures and drift are errors (danger); warnings are flagged without color.
 function Flag({ tone, children }: { tone: "danger" | "warn"; children: React.ReactNode }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 font-semibold", tone === "danger" && "text-danger")}>
+    <span className={cn("inline-flex items-center gap-1 font-medium", tone === "danger" && "text-danger")}>
       <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
       {children}
     </span>
@@ -282,7 +282,7 @@ function JobsCard({ rows }: { rows: JobOpening[] }) {
   };
   return (
     <section className="space-y-2" aria-labelledby="agent-job-openings">
-      <h2 id="agent-job-openings" className="text-[1.0625rem] leading-snug font-semibold">Jobs to apply to</h2>
+      <h2 id="agent-job-openings" className="text-[1.0625rem] leading-snug font-medium">Jobs to apply to</h2>
       {rows.length === 0 ? (
         <div className="rounded-lg border bg-card px-4 py-8 text-center">
           <p>No job openings yet. The Claude lead digest logs roles you could apply to here instead of pitching them.</p>
@@ -312,7 +312,7 @@ function JobsCard({ rows }: { rows: JobOpening[] }) {
             {rows.map((j) => (
               <li key={j.id} className="space-y-1 px-4 py-3 text-[0.9375rem]">
                 <div className="flex items-baseline gap-2">
-                  <span className="min-w-0 truncate font-semibold">{j.company}</span>
+                  <span className="min-w-0 truncate font-medium">{j.company}</span>
                   {j.posted_at ? <span className="tabular ml-auto shrink-0 text-[0.8125rem] text-ink-3">{j.posted_at}</span> : null}
                 </div>
                 <div className="flex min-h-11 items-center sm:min-h-0">{title(j)}</div>
@@ -334,7 +334,7 @@ function AgentDigestCard({ rows }: { rows: AgentRun[] }) {
   const errors = (r: AgentRun) => (r.errors > 0 ? <Flag tone="danger">{r.errors}</Flag> : r.errors);
   return (
     <section className="space-y-2" aria-labelledby="agent-digest-runs">
-      <h2 id="agent-digest-runs" className="text-[1.0625rem] leading-snug font-semibold">Claude lead digest</h2>
+      <h2 id="agent-digest-runs" className="text-[1.0625rem] leading-snug font-medium">Claude lead digest</h2>
       {rows.length === 0 ? (
         <Empty
           text="No Claude lead digest runs yet. Each run shows here once the scheduled task saves a lead."
@@ -593,7 +593,7 @@ function HubspotTab({ rows, quarantine }: { rows: HubspotRun[]; quarantine: Quar
           <li key={r.run_id} className="space-y-1 px-4 py-3 text-[0.9375rem]">
             <div className="flex items-baseline gap-2">
               <IsoTime iso={r.started_at} />
-              <span className="ml-auto font-mono text-[0.8125rem] text-muted-foreground">run {r.run_id}</span>
+              <span className="ml-auto text-[0.8125rem] text-muted-foreground">run <span className="font-mono">{r.run_id}</span></span>
             </div>
             <p className="tabular">
               <strong>{r.created}</strong> created, <strong>{r.updated}</strong> updated, <strong>{r.adopted}</strong> adopted,{" "}
@@ -640,7 +640,7 @@ function ActivityTab({ rows }: { rows: Event[] }) {
         return (
           <li key={e.id} className="grid gap-x-3 gap-y-0.5 px-4 py-3 text-[0.9375rem] lg:grid-cols-[7rem_10rem_minmax(0,1fr)_minmax(0,1.2fr)_6rem_6rem] lg:items-baseline">
             <span className="font-medium">{e.entity}</span>
-            <span className="font-semibold">{e.action.replace(/_/g, " ")}</span>
+            <span className="font-medium">{e.action.replace(/_/g, " ")}</span>
             {href ? (
               <Link href={href} className="min-w-0 truncate font-mono text-[0.8125rem] underline underline-offset-4">
                 {e.entity_id}
@@ -736,7 +736,7 @@ export default async function RunsPage({ searchParams }: PageProps<"/runs">) {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl leading-tight font-semibold">Runs</h1>
+      <h1 className="text-2xl leading-tight font-medium">Runs</h1>
       <p className="tabular max-w-[70ch] text-[0.9375rem]">
         <strong>{k?.awaiting ?? 0}</strong> awaiting review, <strong>{k?.approved ?? 0}</strong> approved not sent,{" "}
         <strong>{k?.sent_7d ?? 0}</strong> sent in the last 7 days. Last engine run <strong>{age(k?.engine_age ?? null)}</strong>,

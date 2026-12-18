@@ -80,7 +80,7 @@ export function ConfigEditor({
   return (
     <section className="space-y-3 rounded-lg border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-[1.0625rem] font-semibold">Config JSON</h2>
+        <h2 className="text-[1.0625rem] font-medium">Config JSON</h2>
         <span className="text-[0.8125rem] text-ink-3">
           Saved rev <span className="font-mono">{savedRev}</span>
         </span>

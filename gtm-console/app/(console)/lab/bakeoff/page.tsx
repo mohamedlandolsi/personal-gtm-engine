@@ -130,7 +130,7 @@ export default async function BakeoffPage({ searchParams }: PageProps<"/lab/bake
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl leading-tight font-semibold">Source bake-off</h1>
+      <h1 className="text-2xl leading-tight font-medium">Source bake-off</h1>
       <p className="tabular text-[0.9375rem]">
         <strong>{counted}</strong> of <strong>{total}</strong> labels have a verdict: {done} confirmed by you, {counted - done} by
         Claude and not checked by a person.{unchecked > 0 ? ` ${unchecked} could not be checked and do not count.` : null}

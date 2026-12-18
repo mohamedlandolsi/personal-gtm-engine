@@ -93,7 +93,7 @@ const num = (n: number | string | null) => (n === null || n === "" ? null : Stri
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3 rounded-lg border bg-card p-4">
-      <h2 className="text-[1.0625rem] leading-snug font-semibold">{title}</h2>
+      <h2 className="text-[1.0625rem] leading-snug font-medium">{title}</h2>
       {children}
     </section>
   );
@@ -183,14 +183,14 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
           Back to accounts
         </Link>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="text-2xl leading-tight font-semibold">{name}</h1>
+          <h1 className="text-2xl leading-tight font-medium">{name}</h1>
           <ScoreMeter score={a.final_score} />
           {blocked ? (
             <StatusChip state="rejected" label={blocked} />
           ) : vetoed ? (
             <StatusChip state="rejected" label="Vetoed" />
           ) : null}
-          {a.priority === "true" ? <span className="text-[0.8125rem] font-semibold">Priority</span> : null}
+          {a.priority === "true" ? <span className="text-[0.8125rem] font-medium">Priority</span> : null}
         </div>
         <p className="flex flex-wrap gap-x-3 text-[0.9375rem] text-muted-foreground">
           {a.domain ? <span>{a.domain}</span> : null}
@@ -276,7 +276,7 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
               return (
                 <li key={c.contact_id} className="space-y-1 py-3 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="font-semibold">{c.full_name ?? "Unnamed contact"}</span>
+                    <span className="font-medium">{c.full_name ?? "Unnamed contact"}</span>
                     {c.title ? <span className="text-muted-foreground">{c.title}</span> : null}
                     {c.contact_score !== null ? (
                       <span className="tabular ml-auto text-[0.8125rem] text-ink-3">score {c.contact_score}</span>
@@ -323,12 +323,12 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
                   >
                     <div className="flex items-center gap-2">
                       <ChannelIcon channel={d.channel} className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 truncate font-semibold">{d.contact_name ?? "No contact"}</span>
+                      <span className="min-w-0 truncate font-medium">{d.contact_name ?? "No contact"}</span>
                       <StatusChip state={state} />
                       <span className="tabular ml-auto shrink-0 text-[0.8125rem] text-ink-3">{ago(d.run_date)}</span>
                     </div>
                     {d.first_line ? (
-                      <p className="line-clamp-2 font-serif text-[1.0625rem] leading-relaxed">{d.first_line}</p>
+                      <p className="line-clamp-2 text-[1.0625rem] leading-relaxed">{d.first_line}</p>
                     ) : null}
                   </Link>
                 </li>

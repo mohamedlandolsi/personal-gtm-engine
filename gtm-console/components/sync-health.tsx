@@ -32,7 +32,7 @@ export async function SyncHealth() {
       <span
         className={cn(
           "tabular flex items-center gap-1",
-          stale ? "font-medium text-danger" : late ? "font-semibold text-foreground" : "text-ink-3",
+          stale ? "font-medium text-danger" : late ? "font-medium text-foreground" : "text-ink-3",
         )}
       >
         {stale ? <TriangleAlert className="size-3.5" aria-hidden /> : null}

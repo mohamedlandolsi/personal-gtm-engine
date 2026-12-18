@@ -26,7 +26,7 @@ export function StageChip({ stage, cfg }: { stage: string; cfg: HubspotCfg | nul
     <span
       className={cn(
         "inline-flex h-6 shrink-0 items-center rounded bg-secondary px-2 text-[0.8125rem] font-medium",
-        replied ? "text-state-approved" : "text-foreground",
+        replied ? "text-ok" : "text-foreground",
       )}
     >
       {stageLabel(cfg?.stages, stage)}

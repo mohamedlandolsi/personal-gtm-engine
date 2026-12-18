@@ -100,7 +100,7 @@ export default async function QueuePage({ searchParams }: PageProps<"/queue">) {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl leading-tight font-semibold">Review queue</h1>
+      <h1 className="text-2xl leading-tight font-medium">Review queue</h1>
       <SegmentedLinks
         label="Draft filter"
         items={TABS.map((t) => ({

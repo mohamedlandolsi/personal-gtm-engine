@@ -86,7 +86,7 @@ function Kbd({ children }: { children: string }) {
 
 function Copy({ value }: { value: string | null }) {
   return value ? (
-    <p className="max-w-[64ch] font-serif text-[1.0625rem] leading-[1.6] whitespace-pre-wrap">{value}</p>
+    <p className="max-w-[64ch] text-[1.0625rem] leading-[1.6] whitespace-pre-wrap">{value}</p>
   ) : (
     <p className="text-ink-3">Empty</p>
   );
@@ -363,7 +363,7 @@ export function ReviewActions({
     <div className="space-y-2">
       <Label>LinkedIn note</Label>
       {editing ? (
-        <Textarea rows={4} value={values.linkedin_note} onChange={set("linkedin_note")} aria-label="LinkedIn note" className="font-serif text-[1.0625rem] md:text-[1.0625rem]" />
+        <Textarea rows={4} value={values.linkedin_note} onChange={set("linkedin_note")} aria-label="LinkedIn note" className="text-[1.0625rem] md:text-[1.0625rem]" />
       ) : (
         <Copy value={draft.linkedin_note} />
       )}
@@ -378,17 +378,17 @@ export function ReviewActions({
         <>
           <div className="space-y-1">
             <Label>Subject</Label>
-            <Textarea rows={1} maxLength={160} value={values.email_subject} onChange={set("email_subject")} aria-label="Subject" className="font-serif text-[1.1875rem] font-medium md:text-[1.1875rem]" />
+            <Textarea rows={1} maxLength={160} value={values.email_subject} onChange={set("email_subject")} aria-label="Subject" className="text-[1.1875rem] font-medium md:text-[1.1875rem]" />
           </div>
           <div className="space-y-1">
             <Label>{linkedinFirst ? "Message" : "Body"}</Label>
-            <Textarea rows={8} maxLength={2500} value={values.message_draft} onChange={set("message_draft")} aria-label="Message body" className="font-serif text-[1.0625rem] leading-[1.6] md:text-[1.0625rem]" />
+            <Textarea rows={8} maxLength={2500} value={values.message_draft} onChange={set("message_draft")} aria-label="Message body" className="text-[1.0625rem] leading-[1.6] md:text-[1.0625rem]" />
           </div>
         </>
       ) : (
         <>
           {draft.email_subject ? (
-            <p className="max-w-[64ch] font-serif text-[1.1875rem] leading-[1.35] font-medium">{draft.email_subject}</p>
+            <p className="max-w-[64ch] text-[1.1875rem] leading-[1.35] font-medium">{draft.email_subject}</p>
           ) : null}
           {linkedinFirst ? <Label>Message</Label> : null}
           <Copy value={draft.message_draft} />
@@ -437,9 +437,9 @@ export function ReviewActions({
           <ol className="space-y-3">
             {FOLLOW_UPS.map((f, i) => (
               <li key={f} className="grid grid-cols-[1.5rem_1fr] gap-1">
-                <span className="tabular pt-0.5 font-semibold text-ink-3">{i + 1}.</span>
+                <span className="tabular pt-0.5 font-medium text-ink-3">{i + 1}.</span>
                 {editing ? (
-                  <Textarea rows={3} maxLength={1200} value={values[f]} onChange={set(f)} aria-label={`Follow-up ${i + 1}`} className="font-serif text-[1.0625rem] md:text-[1.0625rem]" />
+                  <Textarea rows={3} maxLength={1200} value={values[f]} onChange={set(f)} aria-label={`Follow-up ${i + 1}`} className="text-[1.0625rem] md:text-[1.0625rem]" />
                 ) : (
                   <Copy value={draft[f]} />
                 )}
@@ -452,7 +452,7 @@ export function ReviewActions({
       {/* A rejected draft shows its notes in the rejection panel above the sheet (draft-detail), not twice. */}
       {rejected ? null : (
         <section className="space-y-2 rounded-lg border bg-card p-4">
-          <h2 className="text-[1.0625rem] font-semibold">Notes</h2>
+          <h2 className="text-[1.0625rem] font-medium">Notes</h2>
           {editing ? (
             <Textarea rows={3} maxLength={2000} value={values.notes} onChange={set("notes")} aria-label="Notes" />
           ) : draft.notes ? (
